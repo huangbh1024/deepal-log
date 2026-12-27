@@ -154,6 +154,56 @@ void main() {
     expect(find.text('已记一笔停车费 · ¥68.40'), findsOneWidget);
   });
 
+  testWidgets('记一笔分段 tab 与首页趋势 tab 同样式，切换不做阴影过渡', (tester) async {
+    await _pumpApp(tester);
+
+    final trendTab = find
+        .ancestor(of: find.text('30天'), matching: find.byType(Container))
+        .first;
+    final trendDecoration = tester.widget<Container>(trendTab).decoration;
+    final trendLabelStyle = tester.widget<Text>(find.text('30天')).style;
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    BoxDecoration recordDecoration(Finder tabKey) {
+      final container = tester.widget<Container>(
+        find.descendant(of: tabKey, matching: find.byType(Container)),
+      );
+      return container.decoration! as BoxDecoration;
+    }
+
+    final chargeTab = find.byKey(const ValueKey('record-type-charge'));
+    final selectedDecoration = recordDecoration(chargeTab);
+    expect(
+      selectedDecoration.borderRadius,
+      (trendDecoration as BoxDecoration).borderRadius,
+    );
+    expect(selectedDecoration.color, trendDecoration.color);
+    expect(selectedDecoration.boxShadow, trendDecoration.boxShadow);
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(of: chargeTab, matching: find.byType(Text)),
+          )
+          .style,
+      trendLabelStyle,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('record-type-parking')));
+    await tester.pump();
+    // 过渡中段：旧实现用 AnimatedContainer 插值阴影，这里会看到半透明残影。
+    await tester.pump(const Duration(milliseconds: 60));
+
+    expect(recordDecoration(chargeTab).boxShadow, isNull);
+    expect(recordDecoration(chargeTab).color, Colors.transparent);
+    expect(
+      recordDecoration(find.byKey(const ValueKey('record-type-parking')))
+          .boxShadow,
+      isNotNull,
+    );
+  });
+
   testWidgets('金额无效时保存提示错误且不关闭弹层', (tester) async {
     await _pumpApp(tester);
 

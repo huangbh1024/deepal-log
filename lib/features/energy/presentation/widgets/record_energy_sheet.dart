@@ -236,27 +236,28 @@ class _RecordTypeTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final tokens = context.tokens;
+    final radius = BorderRadius.circular(tokens.radiusPill);
     return Container(
       key: const ValueKey('record-type-tabs'),
       padding: EdgeInsets.all(tokens.spaceXs),
       decoration: BoxDecoration(
         color: palette.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(tokens.radiusLarge),
+        borderRadius: radius,
       ),
       child: Row(
         children: [
-          for (final type in RecordType.values) ...[
-            if (type != RecordType.values.first)
-              SizedBox(width: tokens.spaceXs),
+          for (final type in RecordType.values)
             Expanded(
-              child: _RecordTypeTab(
-                key: ValueKey('record-type-${type.name}'),
-                label: type.label,
-                selected: type == selected,
-                onTap: () => onSelected(type),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 1),
+                child: _RecordTypeTab(
+                  key: ValueKey('record-type-${type.name}'),
+                  label: type.label,
+                  selected: type == selected,
+                  onTap: () => onSelected(type),
+                ),
               ),
             ),
-          ],
         ],
       ),
     );
@@ -280,16 +281,15 @@ class _RecordTypeTab extends StatelessWidget {
     final palette = context.palette;
     final tokens = context.tokens;
     final textTheme = Theme.of(context).textTheme;
-    final radius = BorderRadius.circular(tokens.radiusMedium);
+    final radius = BorderRadius.circular(tokens.radiusPill);
     return Semantics(
       button: true,
       selected: selected,
       child: InkWell(
         onTap: onTap,
         borderRadius: radius,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
+        // 与其他分段 tab 一致：切换不做隐式动画，避免阴影在半透明过渡态留下残影。
+        child: Container(
           padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -302,7 +302,8 @@ class _RecordTypeTab extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: textTheme.labelMedium?.copyWith(
-              color: selected ? palette.primary : palette.onSurfaceVariant,
+              color: selected ? palette.onSurface : palette.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
         ),
