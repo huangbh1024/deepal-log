@@ -48,6 +48,8 @@ Widget (presentation)
    `INTERNET` 权限（模板里默认注释掉）；iOS 访问非 HTTPS 接口还要在
    `Info.plist` 配置 ATS 例外，正式环境优先用 HTTPS。
 
+接口清单、字段与单位约定见 [api-contract.md](api-contract.md)。
+
 ## 示例 feature
 
 `features/sample/` 演示了完整链路：

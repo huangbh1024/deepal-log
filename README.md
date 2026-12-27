@@ -32,7 +32,8 @@ flutter run
 ├── docs/
 │   ├── architecture.md        # 分层、数据流、主题、测试约定
 │   ├── CI.md                  # Android / iOS CI 与签名说明
-│   └── DEBUG.md               # 真机调试面板（ISpect）使用说明
+│   ├── DEBUG.md               # 真机调试面板（ISpect）使用说明
+│   └── api-contract.md        # 后端接口契约（待接入的接口与字段）
 ├── .github/
 │   ├── actions/setup-flutter/ # 工作流共用：安装 Flutter + 缓存
 │   ├── workflows/
