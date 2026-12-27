@@ -1,11 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 联网权限：正式包默认不申请；需要请求接口时取消注释。
+    <!-- 联网权限：deepal-log-api 为明文 HTTP 接口，Android 需单独申请 INTERNET。 -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    -->
     <application
         android:label="深蓝日志"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

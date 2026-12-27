@@ -1,12 +1,14 @@
 import 'package:deepal_log/app/app.dart';
+import 'package:deepal_log/core/network/api_exception.dart';
 import 'package:deepal_log/features/energy/data/energy_repository.dart';
 import 'package:deepal_log/features/energy/data/mock_energy_repository.dart';
 import 'package:deepal_log/features/energy/domain/energy_models.dart';
-import 'package:deepal_log/features/energy/domain/providers.dart';
 import 'package:deepal_log/features/energy/domain/record_energy_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../support/app_overrides.dart';
 
 class _FailingEnergyRepository implements EnergyRepository {
   @override
@@ -23,22 +25,25 @@ void _usePhoneViewport(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-Future<void> _pumpApp(
+/// 启动 App；返回记一笔的假仓库，便于断言提交了什么。
+Future<FakeRecordRepository> _pumpApp(
   WidgetTester tester, {
   EnergyRepository? repository,
+  FakeRecordRepository? record,
 }) async {
   _usePhoneViewport(tester);
+  final recorder = record ?? FakeRecordRepository();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        energyRepositoryProvider.overrideWithValue(
-          repository ?? MockEnergyRepository(delay: Duration.zero),
-        ),
-      ],
+      overrides: appOverrides(
+        energy: repository ?? MockEnergyRepository(delay: Duration.zero),
+        record: recorder,
+      ),
       child: const App(),
     ),
   );
   await tester.pumpAndSettle();
+  return recorder;
 }
 
 void main() {
@@ -113,7 +118,7 @@ void main() {
   });
 
   testWidgets('换一张测试会轮换 OCR 示例并回填表单', (tester) async {
-    await _pumpApp(tester);
+    final recorder = await _pumpApp(tester);
 
     await tester.tap(find.text('记能耗'));
     await tester.pumpAndSettle();
@@ -121,6 +126,8 @@ void main() {
     await tester.tap(find.text('换一张测试'));
     await tester.pumpAndSettle();
 
+    // 走的是 POST /api/ocr/receipt（假仓库计数），不是本地假数据。
+    expect(recorder.ocrCalls, 1);
     expect(find.text('已识别 · 特来电充电账单'), findsOneWidget);
     expect(find.text('特来电科技园站 · 42.6 kWh · ¥51.10'), findsOneWidget);
     expect(find.widgetWithText(TextField, '42.6'), findsOneWidget);
@@ -128,7 +135,7 @@ void main() {
   });
 
   testWidgets('保存后回传结果并提示已记账', (tester) async {
-    await _pumpApp(tester);
+    final recorder = await _pumpApp(tester);
 
     await tester.tap(find.text('记能耗'));
     await tester.pumpAndSettle();
@@ -138,10 +145,17 @@ void main() {
 
     expect(find.text('记一笔能耗 / 账单'), findsNothing);
     expect(find.text('已记一笔充电补能 · 54.2 kWh · ¥68.40'), findsOneWidget);
+    final draft = recorder.created.single;
+    expect(draft.type, RecordType.charge);
+    expect(draft.station, '南山科技园超充站');
+    expect(draft.kwh, 54.2);
+    expect(draft.costCents, 6840);
+    expect(draft.unitPriceCentsPerKwh, 126);
+    expect(draft.odometerKm, 18480);
   });
 
   testWidgets('切换记录类型后按所选类型回传', (tester) async {
-    await _pumpApp(tester);
+    final recorder = await _pumpApp(tester);
 
     await tester.tap(find.text('记能耗'));
     await tester.pumpAndSettle();
@@ -152,6 +166,55 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('已记一笔停车费 · ¥68.40'), findsOneWidget);
+    final draft = recorder.created.single;
+    expect(draft.type, RecordType.parking);
+    // 服务端要求非充电类型的 kwh 为 0，单价也不应带上。
+    expect(draft.kwh, 0);
+    expect(draft.unitPriceCentsPerKwh, isNull);
+  });
+
+  testWidgets('选图识别会调用 OCR 接口并用返回结果回填表单', (tester) async {
+    final recorder = await _pumpApp(tester);
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('选图识别'));
+    await tester.pumpAndSettle();
+
+    expect(recorder.ocrCalls, 1);
+    expect(find.text('已识别 · 极氪超充订单截图'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '54.2'), findsOneWidget);
+  });
+
+  testWidgets('OCR 接口失败时提示识别失败且保留原表单', (tester) async {
+    final recorder = FakeRecordRepository()
+      ..recognizeError = const ApiException('票据识别失败，请稍后重试');
+    await _pumpApp(tester, record: recorder);
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('换一张测试'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('识别失败：票据识别失败，请稍后重试'), findsOneWidget);
+    expect(find.text('已识别 · 极氪超充订单截图'), findsOneWidget);
+  });
+
+  testWidgets('保存失败时展示服务端返回的文案', (tester) async {
+    final recorder = FakeRecordRepository()
+      ..createError = const ApiException('请填写有效的实付金额');
+    await _pumpApp(tester, record: recorder);
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('保存并写入账单'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('保存失败：请填写有效的实付金额'), findsOneWidget);
+    expect(recorder.created, isEmpty);
   });
 
   testWidgets('记一笔分段 tab 与首页趋势 tab 同样式，切换不做阴影过渡', (tester) async {

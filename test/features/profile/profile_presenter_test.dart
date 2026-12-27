@@ -122,5 +122,19 @@ void main() {
       expect(valley.highPriceAlert, isTrue);
       expect(valley.ocrAutoClassify, isTrue);
     });
+
+    test('PATCH 增量只带改过的那一个开关', () {
+      final patch = preferencePatch(ProfileSwitch.highPriceAlert, false);
+
+      expect(patch.isEmpty, isFalse);
+      expect(patch.toJson(), {'highPriceAlert': false});
+      expect(preferencePatch(ProfileSwitch.ocrAutoClassify, true).toJson(), {
+        'ocrAutoClassify': true,
+      });
+      expect(
+        preferencePatch(ProfileSwitch.autoValleyRecognition, false).toJson(),
+        {'autoValleyRecognition': false},
+      );
+    });
   });
 }

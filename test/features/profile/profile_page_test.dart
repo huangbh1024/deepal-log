@@ -1,17 +1,13 @@
 import 'package:deepal_log/app/app.dart';
-import 'package:deepal_log/features/bills/data/mock_bill_repository.dart';
-import 'package:deepal_log/features/bills/domain/providers.dart';
-import 'package:deepal_log/features/energy/data/mock_energy_repository.dart';
-import 'package:deepal_log/features/energy/domain/providers.dart';
+import 'package:deepal_log/core/network/api_exception.dart';
 import 'package:deepal_log/features/profile/data/mock_profile_repository.dart';
 import 'package:deepal_log/features/profile/data/profile_repository.dart';
 import 'package:deepal_log/features/profile/domain/profile_models.dart';
-import 'package:deepal_log/features/profile/domain/providers.dart';
-import 'package:deepal_log/features/stats/data/mock_stats_repository.dart';
-import 'package:deepal_log/features/stats/domain/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../support/app_overrides.dart';
 
 class _FailingProfileRepository implements ProfileRepository {
   @override
@@ -28,33 +24,27 @@ void _usePhoneViewport(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-Future<void> _pumpProfilePage(
+Future<FakeProfilePreferencesRepository> _pumpProfilePage(
   WidgetTester tester, {
   ProfileRepository? repository,
+  FakeProfilePreferencesRepository? preferences,
 }) async {
   _usePhoneViewport(tester);
+  final preferencesRepository =
+      preferences ?? FakeProfilePreferencesRepository();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        profileRepositoryProvider.overrideWithValue(
-          repository ?? MockProfileRepository(delay: Duration.zero),
-        ),
-        energyRepositoryProvider.overrideWithValue(
-          MockEnergyRepository(delay: Duration.zero),
-        ),
-        billRepositoryProvider.overrideWithValue(
-          MockBillRepository(delay: Duration.zero),
-        ),
-        statsRepositoryProvider.overrideWithValue(
-          MockStatsRepository(delay: Duration.zero),
-        ),
-      ],
+      overrides: appOverrides(
+        profile: repository ?? MockProfileRepository(delay: Duration.zero),
+        preferences: preferencesRepository,
+      ),
       child: const App(),
     ),
   );
   await tester.pumpAndSettle();
   await tester.tap(find.text('我的'));
   await tester.pumpAndSettle();
+  return preferencesRepository;
 }
 
 /// 读取开关当前的语义状态（与无障碍读屏一致）。
@@ -115,7 +105,7 @@ void main() {
   });
 
   testWidgets('两个提醒开关默认开启，点击后可以切换', (tester) async {
-    await _pumpProfilePage(tester);
+    final preferences = await _pumpProfilePage(tester);
 
     expect(_switchValue(tester, 'valley'), isTrue);
     expect(_switchValue(tester, 'alert'), isTrue);
@@ -125,6 +115,11 @@ void main() {
 
     expect(_switchValue(tester, 'valley'), isFalse);
     expect(_switchValue(tester, 'alert'), isTrue);
+    // 只把改过的那一个开关发给 PATCH /api/profile/preferences。
+    final patch = preferences.patches.single;
+    expect(patch.autoValleyRecognition, isFalse);
+    expect(patch.highPriceAlert, isNull);
+    expect(patch.ocrAutoClassify, isNull);
 
     await tester.tap(find.byKey(const ValueKey('profile-switch-alert')));
     await tester.pumpAndSettle();
@@ -139,7 +134,7 @@ void main() {
   });
 
   testWidgets('点击 OCR 票据自动归类会在已开启与已关闭之间切换', (tester) async {
-    await _pumpProfilePage(tester);
+    final preferences = await _pumpProfilePage(tester);
 
     expect(find.text('已开启'), findsOneWidget);
 
@@ -148,11 +143,28 @@ void main() {
 
     expect(find.text('已关闭'), findsOneWidget);
     expect(find.text('已开启'), findsNothing);
+    expect(preferences.patches.last.ocrAutoClassify, isFalse);
 
     await tester.tap(find.text('OCR 票据自动归类'));
     await tester.pumpAndSettle();
 
     expect(find.text('已开启'), findsOneWidget);
+    expect(preferences.patches.last.ocrAutoClassify, isTrue);
+  });
+
+  testWidgets('开关保存失败时回滚并提示服务端文案', (tester) async {
+    final preferences = await _pumpProfilePage(
+      tester,
+      preferences: FakeProfilePreferencesRepository()
+        ..error = const ApiException('服务内部错误，请稍后重试'),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('profile-switch-valley')));
+    await tester.pumpAndSettle();
+
+    expect(_switchValue(tester, 'valley'), isTrue);
+    expect(find.text('设置保存失败：服务内部错误，请稍后重试'), findsOneWidget);
+    expect(preferences.patches, isEmpty);
   });
 
   testWidgets('编辑档案与其它设置项给出开发中提示', (tester) async {

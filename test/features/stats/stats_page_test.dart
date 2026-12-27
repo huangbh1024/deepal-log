@@ -1,15 +1,12 @@
 import 'package:deepal_log/app/app.dart';
-import 'package:deepal_log/features/bills/data/mock_bill_repository.dart';
-import 'package:deepal_log/features/bills/domain/providers.dart';
-import 'package:deepal_log/features/energy/data/mock_energy_repository.dart';
-import 'package:deepal_log/features/energy/domain/providers.dart';
 import 'package:deepal_log/features/stats/data/mock_stats_repository.dart';
 import 'package:deepal_log/features/stats/data/stats_repository.dart';
-import 'package:deepal_log/features/stats/domain/providers.dart';
 import 'package:deepal_log/features/stats/domain/stats_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../support/app_overrides.dart';
 
 class _FailingStatsRepository implements StatsRepository {
   @override
@@ -33,17 +30,9 @@ Future<void> _pumpStatsPage(
   _usePhoneViewport(tester);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        statsRepositoryProvider.overrideWithValue(
-          repository ?? MockStatsRepository(delay: Duration.zero),
-        ),
-        energyRepositoryProvider.overrideWithValue(
-          MockEnergyRepository(delay: Duration.zero),
-        ),
-        billRepositoryProvider.overrideWithValue(
-          MockBillRepository(delay: Duration.zero),
-        ),
-      ],
+      overrides: appOverrides(
+        stats: repository ?? MockStatsRepository(delay: Duration.zero),
+      ),
       child: const App(),
     ),
   );

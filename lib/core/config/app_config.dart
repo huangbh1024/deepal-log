@@ -6,4 +6,13 @@ class AppConfig {
   const AppConfig._();
 
   static const appName = '深蓝日志';
+
+  /// deepal-log-api 的服务地址。
+  ///
+  /// 构建时可用 `--dart-define=API_BASE_URL=http://host:port` 覆盖，
+  /// 默认指向已部署好的那台服务器。
+  static const apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://114.132.222.155:18080',
+  );
 }

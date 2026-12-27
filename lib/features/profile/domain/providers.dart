@@ -1,13 +1,22 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/mock_profile_repository.dart';
+import '../../../core/network/api_providers.dart';
+import '../data/http_profile_preferences_repository.dart';
+import '../data/http_profile_repository.dart';
+import '../data/profile_preferences_repository.dart';
 import '../data/profile_repository.dart';
 import 'profile_models.dart';
 
-/// 当前使用本地 Mock。接入真实接口时把这里换成 HttpProfileRepository。
+/// 「我的」页数据仓库：走 deepal-log-api（`GET /api/profile/overview`）。
 final profileRepositoryProvider = Provider<ProfileRepository>(
-  (ref) => MockProfileRepository(),
+  (ref) => HttpProfileRepository(ref.watch(apiClientProvider)),
 );
+
+/// 偏好开关写入仓库（`PATCH /api/profile/preferences`）。
+final profilePreferencesRepositoryProvider =
+    Provider<ProfilePreferencesRepository>(
+      (ref) => HttpProfilePreferencesRepository(ref.watch(apiClientProvider)),
+    );
 
 /// 「我的」页整屏数据。
 ///

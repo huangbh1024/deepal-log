@@ -11,6 +11,7 @@ Android / iOS 双端 CI 打包，以及面向 AI 代理的协作规范。
 | Dart 包名 | `deepal_log` |
 | Bundle ID | `com.deepal.log` |
 | 显示名 | 深蓝日志 |
+| 后端接口 | `http://114.132.222.155:18080`（deepal-log-api，`--dart-define=API_BASE_URL` 可覆盖） |
 
 ## 快速开始
 
@@ -33,7 +34,7 @@ flutter run
 │   ├── architecture.md        # 分层、数据流、主题、测试约定
 │   ├── CI.md                  # Android / iOS CI 与签名说明
 │   ├── DEBUG.md               # 真机调试面板（ISpect）使用说明
-│   └── api-contract.md        # 后端接口契约（待接入的接口与字段）
+│   └── api-contract.md        # 后端接口契约与客户端接入现状
 ├── .github/
 │   ├── actions/setup-flutter/ # 工作流共用：安装 Flutter + 缓存
 │   ├── workflows/

@@ -1,12 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/mock_stats_repository.dart';
+import '../../../core/network/api_providers.dart';
+import '../data/http_stats_repository.dart';
 import '../data/stats_repository.dart';
 import 'stats_models.dart';
 
-/// 当前使用本地 Mock。接入真实接口时把这里换成 HttpStatsRepository。
+/// 统计数据仓库：走 deepal-log-api（`GET /api/stats/overview`）。
 final statsRepositoryProvider = Provider<StatsRepository>(
-  (ref) => MockStatsRepository(),
+  (ref) => HttpStatsRepository(ref.watch(apiClientProvider)),
 );
 
 /// 能耗趋势统计数据。

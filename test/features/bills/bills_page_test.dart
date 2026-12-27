@@ -2,12 +2,11 @@ import 'package:deepal_log/app/app.dart';
 import 'package:deepal_log/features/bills/data/bill_repository.dart';
 import 'package:deepal_log/features/bills/data/mock_bill_repository.dart';
 import 'package:deepal_log/features/bills/domain/bill_models.dart';
-import 'package:deepal_log/features/bills/domain/providers.dart';
-import 'package:deepal_log/features/energy/data/mock_energy_repository.dart';
-import 'package:deepal_log/features/energy/domain/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../support/app_overrides.dart';
 
 class _FailingBillRepository implements BillRepository {
   @override
@@ -31,14 +30,9 @@ Future<void> _pumpBillsPage(
   _usePhoneViewport(tester);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        billRepositoryProvider.overrideWithValue(
-          repository ?? MockBillRepository(delay: Duration.zero),
-        ),
-        energyRepositoryProvider.overrideWithValue(
-          MockEnergyRepository(delay: Duration.zero),
-        ),
-      ],
+      overrides: appOverrides(
+        bill: repository ?? MockBillRepository(delay: Duration.zero),
+      ),
       child: const App(),
     ),
   );
