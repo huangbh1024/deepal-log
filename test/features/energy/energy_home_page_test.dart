@@ -3,6 +3,7 @@ import 'package:deepal_log/features/energy/data/energy_repository.dart';
 import 'package:deepal_log/features/energy/data/mock_energy_repository.dart';
 import 'package:deepal_log/features/energy/domain/energy_models.dart';
 import 'package:deepal_log/features/energy/domain/providers.dart';
+import 'package:deepal_log/features/energy/domain/record_energy_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,31 +76,117 @@ void main() {
     expect(find.text('比上期少 ¥890'), findsOneWidget);
   });
 
-  testWidgets('记能耗按钮打开底部弹层，保存后回传结果', (tester) async {
+  testWidgets('记能耗按钮打开记一笔弹层并展示设计稿内容', (tester) async {
     await _pumpApp(tester);
 
     await tester.tap(find.text('记能耗'));
     await tester.pumpAndSettle();
 
-    expect(find.text('记录本次补能'), findsOneWidget);
-    expect(find.text('充电量 (kWh)'), findsOneWidget);
-    expect(find.text('费用 (元)'), findsOneWidget);
-    expect(find.text('保存本次能耗记录'), findsOneWidget);
-
-    await tester.tap(find.text('保存本次能耗记录'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('记录本次补能'), findsNothing);
-    expect(find.text('已记录 32.4 kWh · ¥38.90'), findsOneWidget);
+    expect(find.text('记一笔能耗 / 账单'), findsOneWidget);
+    expect(find.text('支持 OCR 识别小票或手动录入'), findsOneWidget);
+    for (final type in RecordType.values) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('record-type-${type.name}')),
+          matching: find.text(type.label),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('OCR 智能识别小票 / 截图'), findsOneWidget);
+    expect(find.text('自动提取站点、电量、单价与金额'), findsOneWidget);
+    expect(find.text('选图识别'), findsOneWidget);
+    expect(find.text('已识别 · 极氪超充订单截图'), findsOneWidget);
+    expect(find.text('置信度 98%'), findsOneWidget);
+    expect(find.text('南山科技园超充站 · 54.2 kWh · ¥68.40'), findsOneWidget);
+    expect(find.text('换一张测试'), findsOneWidget);
+    for (final label in [
+      '站点 / 商户名称',
+      '充电量 (kWh)',
+      '实付金额 (元)',
+      '单价 (元/度)',
+      '当前总里程 (km)',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('保存并写入账单'), findsOneWidget);
   });
 
-  testWidgets('底部导航中央按钮同样可以打开记录弹层', (tester) async {
+  testWidgets('换一张测试会轮换 OCR 示例并回填表单', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('换一张测试'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已识别 · 特来电充电账单'), findsOneWidget);
+    expect(find.text('特来电科技园站 · 42.6 kWh · ¥51.10'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '42.6'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '51.10'), findsOneWidget);
+  });
+
+  testWidgets('保存后回传结果并提示已记账', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('保存并写入账单'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('记一笔能耗 / 账单'), findsNothing);
+    expect(find.text('已记一笔充电补能 · 54.2 kWh · ¥68.40'), findsOneWidget);
+  });
+
+  testWidgets('切换记录类型后按所选类型回传', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('record-type-parking')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存并写入账单'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已记一笔停车费 · ¥68.40'), findsOneWidget);
+  });
+
+  testWidgets('金额无效时保存提示错误且不关闭弹层', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, '68.40'), '');
+    await tester.tap(find.text('保存并写入账单'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('请填写有效的实付金额'), findsOneWidget);
+    expect(find.text('记一笔能耗 / 账单'), findsOneWidget);
+  });
+
+  testWidgets('关闭按钮可以收起弹层', (tester) async {
+    await _pumpApp(tester);
+
+    await tester.tap(find.text('记能耗'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('记一笔能耗 / 账单'), findsNothing);
+  });
+
+  testWidgets('底部导航中央按钮同样可以打开记一笔弹层', (tester) async {
     await _pumpApp(tester);
 
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
 
-    expect(find.text('记录本次补能'), findsOneWidget);
+    expect(find.text('记一笔能耗 / 账单'), findsOneWidget);
   });
 
   testWidgets('底部导航切换到未实现的 Tab 显示占位页', (tester) async {

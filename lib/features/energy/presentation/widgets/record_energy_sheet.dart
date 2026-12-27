@@ -1,18 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_tokens.dart';
 import '../../../../core/format/formatters.dart';
+import '../../domain/record_energy_models.dart';
+import '../../domain/record_energy_presenter.dart';
 
-/// 一次补能记录的输入结果。
-class RecordEnergyDraft {
-  const RecordEnergyDraft({required this.kwh, required this.costCents});
-
-  final double kwh;
-  final int costCents;
-}
-
-/// 弹出「记录本次补能」底部面板；保存成功时返回输入结果。
+/// 弹出「记一笔能耗 / 账单」底部面板；保存成功时返回输入结果。
 Future<RecordEnergyDraft?> showRecordEnergySheet(BuildContext context) {
   final palette = context.palette;
   return showModalBottomSheet<RecordEnergyDraft>(
@@ -20,11 +16,14 @@ Future<RecordEnergyDraft?> showRecordEnergySheet(BuildContext context) {
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
-    barrierColor: palette.onSurface.withValues(alpha: 0.4),
+    barrierColor: palette.onSurface.withValues(alpha: 0.45),
     builder: (_) => const RecordEnergySheet(),
   );
 }
 
+/// 记一笔能耗 / 账单弹窗：类型分段选择 + OCR 识别区 + 表单 + 主操作。
+///
+/// 版式对齐 Stitch 设计稿「记能耗弹窗（含 OCR 识别）」。
 class RecordEnergySheet extends StatefulWidget {
   const RecordEnergySheet({super.key});
 
@@ -33,41 +32,87 @@ class RecordEnergySheet extends StatefulWidget {
 }
 
 class _RecordEnergySheetState extends State<RecordEnergySheet> {
-  final _kwhController = TextEditingController(text: '32.4');
-  final _costController = TextEditingController(text: '38.9');
+  final _stationController = TextEditingController();
+  final _kwhController = TextEditingController();
+  final _costController = TextEditingController();
+  final _unitPriceController = TextEditingController();
+  final _odometerController = TextEditingController(text: '18480');
+
+  RecordType _type = RecordType.charge;
+  int _sampleIndex = 0;
   String? _error;
+
+  OcrReceiptSample get _sample => OcrReceiptSample.samples[_sampleIndex];
+
+  @override
+  void initState() {
+    super.initState();
+    _applySample(0);
+  }
 
   @override
   void dispose() {
+    _stationController.dispose();
     _kwhController.dispose();
     _costController.dispose();
+    _unitPriceController.dispose();
+    _odometerController.dispose();
     super.dispose();
+  }
+
+  /// 把示例票据的识别结果写回表单。
+  void _applySample(int index) {
+    final sample = OcrReceiptSample.samples[index];
+    _sampleIndex = index;
+    _stationController.text = sample.station;
+    _kwhController.text = sample.kwhText;
+    _costController.text = sample.costText;
+    _unitPriceController.text = sample.unitPriceText;
+  }
+
+  void _cycleSample() {
+    setState(() {
+      _error = null;
+      _applySample(
+        nextOcrSampleIndex(_sampleIndex, OcrReceiptSample.samples.length),
+      );
+    });
   }
 
   void _save() {
     final kwh = double.tryParse(_kwhController.text.trim());
     final costCents = parseYuanToCents(_costController.text);
-    if (kwh == null || kwh <= 0 || costCents == null || costCents <= 0) {
-      setState(() => _error = '请填写有效的充电量与费用');
+    final error = validateRecordInput(
+      type: _type,
+      kwh: kwh,
+      costCents: costCents,
+    );
+    if (error != null) {
+      setState(() => _error = error);
       return;
     }
-    Navigator.of(context)
-        .pop(RecordEnergyDraft(kwh: kwh, costCents: costCents));
+    Navigator.of(context).pop(
+      RecordEnergyDraft(
+        type: _type,
+        station: _stationController.text.trim(),
+        kwh: kwh ?? 0,
+        costCents: costCents!,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final tokens = context.tokens;
-    final textTheme = Theme.of(context).textTheme;
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        tokens.pagePadding,
+        tokens.gutter,
         0,
-        tokens.pagePadding,
-        tokens.pagePadding + insets + safeBottom,
+        tokens.gutter,
+        tokens.gutter + insets + safeBottom,
       ),
       child: Material(
         color: palette.surfaceLowest,
@@ -75,60 +120,79 @@ class _RecordEnergySheetState extends State<RecordEnergySheet> {
         clipBehavior: Clip.antiAlias,
         elevation: 8,
         shadowColor: palette.shadow.withValues(alpha: 0.35),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: EdgeInsets.all(tokens.spaceLg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(child: Text('记录本次补能', style: textTheme.titleLarge)),
-                  _CloseButton(onTap: () => Navigator.of(context).pop()),
-                ],
+              _SheetHeader(onClose: () => Navigator.of(context).pop()),
+              SizedBox(height: tokens.spaceMd),
+              _RecordTypeTabs(
+                selected: _type,
+                onSelected: (type) => setState(() => _type = type),
               ),
               SizedBox(height: tokens.spaceMd),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _NumberField(
-                      label: '充电量 (kWh)',
-                      controller: _kwhController,
-                    ),
-                  ),
-                  SizedBox(width: tokens.spaceSm),
-                  Expanded(
-                    child: _NumberField(
-                      label: '费用 (元)',
-                      controller: _costController,
-                    ),
-                  ),
-                ],
+              _OcrSection(
+                sample: _sample,
+                onScan: _cycleSample,
+                onCycleSample: _cycleSample,
+              ),
+              SizedBox(height: tokens.spaceMd),
+              _SheetFields(
+                stationController: _stationController,
+                kwhController: _kwhController,
+                costController: _costController,
+                unitPriceController: _unitPriceController,
+                odometerController: _odometerController,
               ),
               if (_error != null) ...[
                 SizedBox(height: tokens.spaceSm),
                 Text(
                   _error!,
-                  style: textTheme.bodyMedium?.copyWith(color: palette.error),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: palette.error),
                 ),
               ],
               SizedBox(height: tokens.spaceMd),
-              FilledButton(
-                onPressed: _save,
-                style: FilledButton.styleFrom(
-                  backgroundColor: palette.primary,
-                  foregroundColor: palette.onPrimary,
-                  minimumSize: const Size.fromHeight(44),
-                  shape: const StadiumBorder(),
-                  textStyle: textTheme.labelLarge,
-                ),
-                child: const Text('保存本次能耗记录'),
-              ),
+              _SaveButton(onPressed: _save),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('记一笔能耗 / 账单', style: textTheme.titleLarge),
+              Text(
+                '支持 OCR 识别小票或手动录入',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: palette.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(width: tokens.spaceSm),
+        _CloseButton(onTap: onClose),
+      ],
     );
   }
 }
@@ -162,11 +226,54 @@ class _CloseButton extends StatelessWidget {
   }
 }
 
-class _NumberField extends StatelessWidget {
-  const _NumberField({required this.label, required this.controller});
+class _RecordTypeTabs extends StatelessWidget {
+  const _RecordTypeTabs({required this.selected, required this.onSelected});
+
+  final RecordType selected;
+  final ValueChanged<RecordType> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final tokens = context.tokens;
+    return Container(
+      key: const ValueKey('record-type-tabs'),
+      padding: EdgeInsets.all(tokens.spaceXs),
+      decoration: BoxDecoration(
+        color: palette.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(tokens.radiusLarge),
+      ),
+      child: Row(
+        children: [
+          for (final type in RecordType.values) ...[
+            if (type != RecordType.values.first)
+              SizedBox(width: tokens.spaceXs),
+            Expanded(
+              child: _RecordTypeTab(
+                key: ValueKey('record-type-${type.name}'),
+                label: type.label,
+                selected: type == selected,
+                onTap: () => onSelected(type),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RecordTypeTab extends StatelessWidget {
+  const _RecordTypeTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
-  final TextEditingController controller;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -174,6 +281,388 @@ class _NumberField extends StatelessWidget {
     final tokens = context.tokens;
     final textTheme = Theme.of(context).textTheme;
     final radius = BorderRadius.circular(tokens.radiusMedium);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          padding: EdgeInsets.symmetric(vertical: tokens.spaceXs),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? palette.surfaceLowest : Colors.transparent,
+            borderRadius: radius,
+            boxShadow: selected ? tokens.cardShadow : null,
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelMedium?.copyWith(
+              color: selected ? palette.primary : palette.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OcrSection extends StatelessWidget {
+  const _OcrSection({
+    required this.sample,
+    required this.onScan,
+    required this.onCycleSample,
+  });
+
+  final OcrReceiptSample sample;
+  final VoidCallback onScan;
+  final VoidCallback onCycleSample;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    final radius = BorderRadius.circular(tokens.radiusCard);
+    return CustomPaint(
+      painter: _DashedBorderPainter(
+        color: palette.primary.withValues(alpha: 0.5),
+        radius: tokens.radiusCard,
+      ),
+      child: Container(
+        padding: EdgeInsets.all(tokens.spaceMd),
+        decoration: BoxDecoration(
+          color: palette.primarySoft.withValues(alpha: 0.7),
+          borderRadius: radius,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: palette.primary,
+                          borderRadius: BorderRadius.circular(
+                            tokens.radiusMedium,
+                          ),
+                          boxShadow: tokens.cardShadow,
+                        ),
+                        child: Icon(
+                          Icons.document_scanner_outlined,
+                          size: 16,
+                          color: palette.onPrimary,
+                        ),
+                      ),
+                      SizedBox(width: tokens.spaceSm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'OCR 智能识别小票 / 截图',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.labelLarge,
+                            ),
+                            Text(
+                              '自动提取站点、电量、单价与金额',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: palette.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: tokens.spaceSm),
+                _OcrScanButton(onTap: onScan),
+              ],
+            ),
+            SizedBox(height: tokens.spaceSm),
+            _OcrResultCard(sample: sample, onCycleSample: onCycleSample),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OcrScanButton extends StatelessWidget {
+  const _OcrScanButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    final radius = BorderRadius.circular(tokens.radiusPill);
+    return Semantics(
+      button: true,
+      label: '选图识别',
+      child: Material(
+        key: const ValueKey('ocr-scan-button'),
+        color: palette.primary,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.spaceMd,
+              vertical: tokens.spaceXs,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.photo_camera_outlined,
+                  size: 12,
+                  color: palette.onPrimary,
+                ),
+                SizedBox(width: tokens.spaceXs),
+                Text(
+                  '选图识别',
+                  style: textTheme.labelMedium?.copyWith(
+                    color: palette.onPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OcrResultCard extends StatelessWidget {
+  const _OcrResultCard({required this.sample, required this.onCycleSample});
+
+  final OcrReceiptSample sample;
+  final VoidCallback onCycleSample;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: EdgeInsets.all(tokens.spaceSm),
+      decoration: BoxDecoration(
+        color: palette.surfaceLowest,
+        borderRadius: BorderRadius.circular(tokens.radiusLarge),
+        border: Border.all(
+          color: palette.outlineVariant.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.check_circle_rounded,
+                size: 14,
+                color: palette.secondary,
+              ),
+              SizedBox(width: tokens.spaceXs),
+              Expanded(
+                child: Text(
+                  sample.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelMedium,
+                ),
+              ),
+              SizedBox(width: tokens.spaceSm),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: tokens.spaceXs),
+                decoration: BoxDecoration(
+                  color: palette.secondarySoft,
+                  borderRadius: BorderRadius.circular(tokens.radiusSmall),
+                ),
+                child: Text(
+                  '置信度 ${sample.confidencePercent}%',
+                  style: textTheme.labelMedium?.copyWith(
+                    color: palette.secondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceXs),
+          Container(
+            padding: EdgeInsets.only(top: tokens.spaceXs),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: palette.outlineVariant.withValues(alpha: 0.2),
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    sample.summary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: palette.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SizedBox(width: tokens.spaceSm),
+                _CycleSampleButton(onTap: onCycleSample),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CycleSampleButton extends StatelessWidget {
+  const _CycleSampleButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    return InkWell(
+      key: const ValueKey('ocr-cycle-sample'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.spaceXs,
+          vertical: tokens.spaceXs,
+        ),
+        child: Text(
+          '换一张测试',
+          style: textTheme.labelMedium?.copyWith(color: palette.primary),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetFields extends StatelessWidget {
+  const _SheetFields({
+    required this.stationController,
+    required this.kwhController,
+    required this.costController,
+    required this.unitPriceController,
+    required this.odometerController,
+  });
+
+  final TextEditingController stationController;
+  final TextEditingController kwhController;
+  final TextEditingController costController;
+  final TextEditingController unitPriceController;
+  final TextEditingController odometerController;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    const decimal = TextInputType.numberWithOptions(decimal: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _RecordField(
+          label: '站点 / 商户名称',
+          controller: stationController,
+          keyboardType: TextInputType.text,
+        ),
+        SizedBox(height: tokens.spaceSm),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _RecordField(
+                label: '充电量 (kWh)',
+                controller: kwhController,
+                keyboardType: decimal,
+              ),
+            ),
+            SizedBox(width: tokens.spaceSm),
+            Expanded(
+              child: _RecordField(
+                label: '实付金额 (元)',
+                controller: costController,
+                keyboardType: decimal,
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.spaceSm),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _RecordField(
+                label: '单价 (元/度)',
+                controller: unitPriceController,
+                keyboardType: decimal,
+              ),
+            ),
+            SizedBox(width: tokens.spaceSm),
+            Expanded(
+              child: _RecordField(
+                label: '当前总里程 (km)',
+                controller: odometerController,
+                keyboardType: TextInputType.number,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _RecordField extends StatelessWidget {
+  const _RecordField({
+    required this.label,
+    required this.controller,
+    required this.keyboardType,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final TextInputType keyboardType;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    final radius = BorderRadius.circular(tokens.radiusMedium);
+    final border = OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: palette.outlineVariant),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -186,7 +675,7 @@ class _NumberField extends StatelessWidget {
         SizedBox(height: tokens.spaceXs),
         TextField(
           controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          keyboardType: keyboardType,
           style: textTheme.bodyLarge,
           cursorColor: palette.primary,
           decoration: InputDecoration(
@@ -197,14 +686,8 @@ class _NumberField extends StatelessWidget {
               horizontal: tokens.spaceMd,
               vertical: tokens.spaceSm,
             ),
-            border: OutlineInputBorder(
-              borderRadius: radius,
-              borderSide: BorderSide(color: palette.outlineVariant),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: radius,
-              borderSide: BorderSide(color: palette.outlineVariant),
-            ),
+            border: border,
+            enabledBorder: border,
             focusedBorder: OutlineInputBorder(
               borderRadius: radius,
               borderSide: BorderSide(color: palette.primary, width: 1.5),
@@ -214,4 +697,85 @@ class _NumberField extends StatelessWidget {
       ],
     );
   }
+}
+
+class _SaveButton extends StatelessWidget {
+  const _SaveButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    final radius = BorderRadius.circular(tokens.radiusPill);
+    return Semantics(
+      button: true,
+      child: Material(
+        key: const ValueKey('record-save-button'),
+        color: palette.primary,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: radius,
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: tokens.spaceSm),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.add_task_rounded,
+                  size: 14,
+                  color: palette.onPrimary,
+                ),
+                SizedBox(width: tokens.spaceXs),
+                Text(
+                  '保存并写入账单',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: palette.onPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 虚线圆角描边：Flutter 没有内置 dashed border，这里沿圆角矩形路径裁剪。
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    const dash = 4.0;
+    const gap = 3.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = math.min(distance + dash, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance = end + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
