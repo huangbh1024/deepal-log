@@ -40,6 +40,15 @@ void main() {
     });
   });
 
+  group('电量数值格式化', () {
+    test('整数取整并带千分位，非整数保留一位', () {
+      expect(formatDecimalCompact(3628), '3,628');
+      expect(formatDecimalCompact(295.3), '295.3');
+      expect(formatDecimalCompact(1818.4), '1,818.4');
+      expect(formatDecimalCompact(148), '148');
+    });
+  });
+
   group('日期文案', () {
     final now = DateTime(2026, 11, 17, 9, 30);
 

@@ -24,6 +24,14 @@ String formatCount(int value) => _thousands.format(value);
 /// 一位小数，例如 `14.8`。
 String formatOneDecimal(double value) => value.toStringAsFixed(1);
 
+/// 紧凑小数：千分位、整数不补 `.0`，否则保留一位，例如 `3,628` / `295.3`。
+String formatDecimalCompact(double value) {
+  final rounded = value.roundToDouble();
+  return (value - rounded).abs() < 0.05
+      ? _thousands.format(rounded)
+      : _oneDecimal.format(value);
+}
+
 /// 带符号的百分比，例如 `-8.2%`、`+4.2%`。
 String formatSignedPercent(double value) {
   final sign = value > 0 ? '+' : '';
