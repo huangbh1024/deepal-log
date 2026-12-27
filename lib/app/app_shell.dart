@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/format/formatters.dart';
 import '../core/widgets/empty_state.dart';
+import '../features/energy/domain/record_energy_models.dart';
 import '../features/energy/presentation/energy_home_page.dart';
 import '../features/energy/presentation/widgets/record_energy_sheet.dart';
 import 'app_bottom_nav.dart';
@@ -29,13 +30,14 @@ class _AppShellState extends State<AppShell> {
     }
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
+    final detail = draft.type == RecordType.charge
+        ? '${draft.kwh.toStringAsFixed(1)} kWh · '
+              '${formatYuanDetail(draft.costCents)}'
+        : formatYuanDetail(draft.costCents);
     messenger.showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text(
-          '已记录 ${draft.kwh.toStringAsFixed(1)} kWh · '
-          '${formatYuanDetail(draft.costCents)}',
-        ),
+        content: Text('已记一笔${draft.type.label} · $detail'),
       ),
     );
   }
