@@ -5,9 +5,9 @@ import '../../../../app/theme/app_tokens.dart';
 import '../../../../app/theme/app_typography.dart';
 import '../../../../core/format/formatters.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/soft_pill_button.dart';
 import '../../domain/energy_models.dart';
 import '../../domain/energy_presenter.dart';
-import 'soft_pill_button.dart';
 
 /// 融合主卡：车辆状态 + 本月综合成本 + 车辆切换。
 class VehicleHeroCard extends StatelessWidget {

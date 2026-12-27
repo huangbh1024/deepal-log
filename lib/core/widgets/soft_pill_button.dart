@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/theme/app_colors.dart';
-import '../../../../app/theme/app_tokens.dart';
+import '../../app/theme/app_colors.dart';
+import '../../app/theme/app_tokens.dart';
 
-/// 浅主色胶囊按钮：顶栏「记能耗」与车辆切换「切换」共用。
+/// 浅主色胶囊按钮：顶栏主动作与车辆切换「切换」共用。
 class SoftPillButton extends StatelessWidget {
   const SoftPillButton({
     super.key,

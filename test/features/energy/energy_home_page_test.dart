@@ -189,14 +189,14 @@ void main() {
     expect(find.text('记一笔能耗 / 账单'), findsOneWidget);
   });
 
-  testWidgets('底部导航切换到未实现的 Tab 显示占位页', (tester) async {
+  testWidgets('底部导航切换到账单页展示账单内容', (tester) async {
     await _pumpApp(tester);
 
     await tester.tap(find.text('账单'));
     await tester.pumpAndSettle();
 
-    expect(find.text('账单页建设中'), findsOneWidget);
-    expect(find.text('智行能耗'), findsNothing);
+    expect(find.text('2026年6月账单'), findsOneWidget);
+    expect(find.text('账单页建设中'), findsNothing);
   });
 
   testWidgets('加载失败展示错误提示与重试按钮', (tester) async {
