@@ -2,24 +2,34 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/theme/app_colors.dart';
-import '../../../../app/theme/app_tokens.dart';
-import '../../domain/energy_models.dart';
+import '../../app/theme/app_colors.dart';
+import '../../app/theme/app_tokens.dart';
 import 'soft_pill_button.dart';
 
-/// 顶部栏：标题 + 车辆在线状态 + 记能耗 / 通知入口。
+/// 顶部栏：标题 + 车辆状态胶囊 + 主动作按钮 + 通知入口。
 ///
 /// 固定在页面顶部，背后用模糊玻璃承接滚动内容，对应设计稿的 sticky header。
-class EnergyHeader extends StatelessWidget {
-  const EnergyHeader({
+/// 能耗首页与账单页共用同一版式，仅主动作的文案 / 图标不同。
+class AppTopHeader extends StatelessWidget {
+  const AppTopHeader({
     super.key,
-    required this.onRecord,
+    required this.title,
+    required this.actionLabel,
+    required this.actionIcon,
+    required this.onAction,
+    required this.unreadCount,
     required this.onNotifications,
-    this.vehicle,
+    this.statusLabel,
   });
 
-  final VehicleStatus? vehicle;
-  final VoidCallback onRecord;
+  final String title;
+
+  /// 车辆状态文案，例如「纯电 · 在线」；数据未加载时为 null。
+  final String? statusLabel;
+  final String actionLabel;
+  final IconData actionIcon;
+  final VoidCallback onAction;
+  final int unreadCount;
   final VoidCallback onNotifications;
 
   @override
@@ -46,29 +56,27 @@ class EnergyHeader extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          '智行能耗',
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.headlineSmall,
                         ),
                       ),
-                      if (vehicle != null) ...[
+                      if (statusLabel != null) ...[
                         SizedBox(width: tokens.spaceSm),
-                        Flexible(
-                          child: _StatusBadge(label: vehicle!.statusLabel),
-                        ),
+                        Flexible(child: _StatusBadge(label: statusLabel!)),
                       ],
                     ],
                   ),
                 ),
                 SoftPillButton(
-                  label: '记能耗',
-                  icon: Icons.add_circle_outline_rounded,
-                  onPressed: onRecord,
+                  label: actionLabel,
+                  icon: actionIcon,
+                  onPressed: onAction,
                 ),
                 SizedBox(width: tokens.spaceSm),
                 _NotificationButton(
-                  count: vehicle?.unreadNotifications ?? 0,
+                  count: unreadCount,
                   onPressed: onNotifications,
                 ),
               ],

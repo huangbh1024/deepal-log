@@ -5,10 +5,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_tokens.dart';
+import '../../../core/widgets/app_page_background.dart';
+import '../../../core/widgets/app_top_header.dart';
 import '../../../core/widgets/section_error.dart';
 import '../domain/energy_models.dart';
 import '../domain/providers.dart';
-import 'widgets/energy_header.dart';
 import 'widgets/expense_breakdown_card.dart';
 import 'widgets/quick_data_section.dart';
 import 'widgets/quick_tools_section.dart';
@@ -65,30 +66,21 @@ class _EnergyHomePageState extends ConsumerState<EnergyHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final tokens = context.tokens;
     final overviewAsync = ref.watch(energyOverviewProvider);
     final overview = overviewAsync.asData?.value;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            palette.primarySoft.withValues(alpha: 0.7),
-            palette.surface,
-            palette.surfaceContainerLow,
-          ],
-          stops: const [0, 0.45, 1],
-        ),
-      ),
+    return AppPageBackground(
       child: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            EnergyHeader(
-              vehicle: overview?.vehicle,
-              onRecord: widget.onOpenRecord,
+            AppTopHeader(
+              title: '智行能耗',
+              statusLabel: overview?.vehicle.statusLabel,
+              actionLabel: '记能耗',
+              actionIcon: Icons.add_circle_outline_rounded,
+              onAction: widget.onOpenRecord,
+              unreadCount: overview?.vehicle.unreadNotifications ?? 0,
               onNotifications: () => _showMessage(
                 '${overview?.vehicle.unreadNotifications ?? 0} 条未读提醒',
               ),

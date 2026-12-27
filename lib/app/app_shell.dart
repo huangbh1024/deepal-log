@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/format/formatters.dart';
+import '../core/widgets/app_page_background.dart';
 import '../core/widgets/empty_state.dart';
+import '../features/bills/presentation/bills_page.dart';
 import '../features/energy/domain/record_energy_models.dart';
 import '../features/energy/presentation/energy_home_page.dart';
 import '../features/energy/presentation/widgets/record_energy_sheet.dart';
@@ -12,7 +14,7 @@ import 'theme/app_tokens.dart';
 /// 应用主壳：IndexedStack 保留各 Tab 状态 + 悬浮底部导航。
 ///
 /// 页面自带头部（见 EnergyHomePage），因此这里不再套 AppBar；
-/// 其余 Tab 目前是占位页，后续接入真实页面时替换对应 child 即可。
+/// 统计 / 我的 Tab 目前是占位页，后续接入真实页面时替换对应 child 即可。
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -55,10 +57,7 @@ class _AppShellState extends State<AppShell> {
               index: _tab.index,
               children: [
                 EnergyHomePage(onOpenRecord: _openRecordSheet),
-                const _PlaceholderPage(
-                  title: '账单',
-                  icon: Icons.receipt_long_rounded,
-                ),
+                BillsPage(onOpenRecord: _openRecordSheet),
                 const _PlaceholderPage(
                   title: '统计',
                   icon: Icons.pie_chart_rounded,
@@ -91,23 +90,10 @@ class _PlaceholderPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final tokens = context.tokens;
     final textTheme = Theme.of(context).textTheme;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            palette.primarySoft.withValues(alpha: 0.7),
-            palette.surface,
-            palette.surfaceContainerLow,
-          ],
-          stops: const [0, 0.45, 1],
-        ),
-      ),
+    return AppPageBackground(
       child: SafeArea(
         bottom: false,
         child: Padding(
