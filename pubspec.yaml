@@ -14,7 +14,7 @@ dependencies:
   flutter:
     sdk: flutter
   # Material 组件库（Flutter 3.47+ 独立发布的 material_ui）。
-  material_ui: ^1.1.0
+  material_ui: ^1.14.0
   # 状态管理：所有页面状态、依赖注入统一走 Riverpod。
   flutter_riverpod: ^3.5.0
   # 日期 / 数字格式化。
