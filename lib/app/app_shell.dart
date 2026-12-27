@@ -7,6 +7,7 @@ import '../features/bills/presentation/bills_page.dart';
 import '../features/energy/domain/record_energy_models.dart';
 import '../features/energy/presentation/energy_home_page.dart';
 import '../features/energy/presentation/widgets/record_energy_sheet.dart';
+import '../features/stats/presentation/stats_page.dart';
 import 'app_bottom_nav.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_tokens.dart';
@@ -14,7 +15,7 @@ import 'theme/app_tokens.dart';
 /// 应用主壳：IndexedStack 保留各 Tab 状态 + 悬浮底部导航。
 ///
 /// 页面自带头部（见 EnergyHomePage），因此这里不再套 AppBar；
-/// 统计 / 我的 Tab 目前是占位页，后续接入真实页面时替换对应 child 即可。
+/// 我的 Tab 目前是占位页，后续接入真实页面时替换对应 child 即可。
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -58,10 +59,7 @@ class _AppShellState extends State<AppShell> {
               children: [
                 EnergyHomePage(onOpenRecord: _openRecordSheet),
                 BillsPage(onOpenRecord: _openRecordSheet),
-                const _PlaceholderPage(
-                  title: '统计',
-                  icon: Icons.pie_chart_rounded,
-                ),
+                StatsPage(onOpenRecord: _openRecordSheet),
                 const _PlaceholderPage(title: '我的', icon: Icons.person_rounded),
               ],
             ),
