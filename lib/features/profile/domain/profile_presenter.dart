@@ -81,3 +81,15 @@ ProfilePreferences togglePreference(
     ocrAutoClassify: !preferences.ocrAutoClassify,
   ),
 };
+
+/// 把某个开关设成 [enabled] 的增量更新（PATCH 只带这一项）。
+PreferencesPatch preferencePatch(ProfileSwitch which, bool enabled) =>
+    switch (which) {
+      ProfileSwitch.autoValleyRecognition => PreferencesPatch(
+        autoValleyRecognition: enabled,
+      ),
+      ProfileSwitch.highPriceAlert => PreferencesPatch(highPriceAlert: enabled),
+      ProfileSwitch.ocrAutoClassify => PreferencesPatch(
+        ocrAutoClassify: enabled,
+      ),
+    };

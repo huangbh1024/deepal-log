@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,6 +50,33 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     );
   }
 
+  /// 切换偏好开关：先乐观更新界面，再用 `PATCH /api/profile/preferences`
+  /// 的返回校正；失败回滚并提示。
+  Future<void> _togglePreference(
+    ProfileSwitch which,
+    ProfilePreferences current,
+  ) async {
+    final next = togglePreference(current, which);
+    setState(() => _preferences = next);
+    try {
+      final saved = await ref
+          .read(profilePreferencesRepositoryProvider)
+          .updatePreferences(
+            preferencePatch(which, preferenceValue(next, which)),
+          );
+      if (!mounted || !identical(_preferences, next)) {
+        return;
+      }
+      setState(() => _preferences = saved);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _preferences = current);
+      _showMessage('设置保存失败：$error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -83,19 +112,22 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 ),
                 data: (data) {
                   final preferences = _preferences ?? data.preferences;
-                  void toggle(ProfileSwitch which) => setState(
-                    () => _preferences = togglePreference(preferences, which),
-                  );
                   return _ProfileBody(
                     data: data,
                     preferences: preferences,
-                    onToggle: toggle,
+                    onToggle: (which) =>
+                        unawaited(_togglePreference(which, preferences)),
                     onRefresh: _refresh,
                     onEditProfile: () => _showMessage('车辆档案编辑功能开发中'),
                     onTapItem: (item) {
                       switch (item.kind) {
                         case ManagementItemKind.ocrClassify:
-                          toggle(ProfileSwitch.ocrAutoClassify);
+                          unawaited(
+                            _togglePreference(
+                              ProfileSwitch.ocrAutoClassify,
+                              preferences,
+                            ),
+                          );
                         case ManagementItemKind.calibration:
                           _showMessage('电池容量与 WLTP 标定功能开发中');
                         case ManagementItemKind.backup:

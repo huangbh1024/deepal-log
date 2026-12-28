@@ -1,15 +1,20 @@
-# 后端接口契约（草案）
+# 后端接口契约
 
-> 状态：草案，接口尚未接入。字段名直接取自各 feature 的 `domain` 模型
-> （模型字段名即接口字段名），路径与鉴权方案以后端确认为准。
+> 状态：已接入。接口由 `deepal-log-api`（Go + MySQL）实现，部署在
+> `http://114.132.222.155:18080`；客户端默认地址见 `lib/core/config/app_config.dart`
+> 的 `apiBaseUrl`，构建时可用 `--dart-define=API_BASE_URL=http://host:port` 覆盖。
+> 字段名直接取自各 feature 的 `domain` 模型（模型字段名即接口字段名）。
 
 ## 背景
 
-- 当前工程没有 HTTP 层：`pubspec.yaml` 未引入 `http` / `dio`，`lib/features/*/data/`
-  里的数据全部来自 `mock_*_repository.dart`；
-- 每个业务 feature 只有一个整屏查询方法 `fetchOverview()`，对应下面 4 个 GET；
-- 写操作（记一笔、OCR、偏好开关）目前只改内存或弹提示，还没有接口；
-- 接入步骤见 [architecture.md](architecture.md) 的「接入真实接口」一节。
+- 传输层：`pubspec.yaml` 引入 `http`，统一封装在 `lib/core/network/`
+  （`ApiClient` 拼地址 / 编解码 / 超时，错误映射成 `ApiException`）；
+- 每个业务 feature 只有一个整屏查询方法 `fetchOverview()`，对应下面 4 个 GET，
+  由 `lib/features/<feature>/data/http_*_repository.dart` 实现；
+- 写操作（记一笔、OCR、偏好开关）走 `HttpRecordRepository` /
+  `HttpProfilePreferencesRepository`，成功后 `invalidate` 相关总览 provider；
+- `mock_*_repository.dart` 保留给单元测试与 widget 测试做零延迟替身；
+- 分层说明见 [architecture.md](architecture.md) 的「接入真实接口」一节。
 
 ## 通用约定
 
@@ -28,16 +33,16 @@
 
 | # | 方法与路径 | 页面 / 入口 | 对应 Repository（当前为 Mock） | 状态 |
 | --- | --- | --- | --- | --- |
-| 1 | `GET /api/energy/overview` | 首页「智行能耗」 | `EnergyRepository.fetchOverview()` | 待接入 |
-| 2 | `GET /api/bills/overview?month=YYYY-MM` | 账单页 | `BillRepository.fetchOverview()` | 待接入 |
-| 3 | `GET /api/stats/overview` | 统计页 | `StatsRepository.fetchOverview()` | 待接入 |
-| 4 | `GET /api/profile/overview` | 我的页 | `ProfileRepository.fetchOverview()` | 待接入 |
-| 5 | `POST /api/records` | 「记一笔」保存 | 无（现在只弹 SnackBar） | 待建 |
-| 6 | `POST /api/ocr/receipt` | 记一笔弹层「选图识别」 | 无（现在 3 条硬编码示例） | 待建 |
-| 7 | `PATCH /api/profile/preferences` | 我的页三个开关 | 无（现在只改本地 `setState`） | 待建 |
-| 8 | `GET /api/notifications` | 四个页面顶栏未读铃铛 | 无（现在只有数字） | 待确认 |
-| 9 | `GET /api/vehicles` | 首页「切换车辆」 | 无（现在提示仅一辆车） | 待确认 |
-| 10 | `GET /api/records` | 「全部记录」等入口 | 无（现在提示开发中） | 待确认 |
+| 1 | `GET /api/energy/overview` | 首页「智行能耗」 | `HttpEnergyRepository.fetchOverview()` | 已接入 |
+| 2 | `GET /api/bills/overview?month=YYYY-MM` | 账单页 | `HttpBillRepository.fetchOverview()` | 已接入（暂未传 `month`） |
+| 3 | `GET /api/stats/overview` | 统计页 | `HttpStatsRepository.fetchOverview()` | 已接入 |
+| 4 | `GET /api/profile/overview` | 我的页 | `HttpProfileRepository.fetchOverview()` | 已接入 |
+| 5 | `POST /api/records` | 「记一笔」保存 | `HttpRecordRepository.createRecord()` | 已接入 |
+| 6 | `POST /api/ocr/receipt` | 记一笔弹层「选图识别」 | `HttpRecordRepository.recognizeReceipt()` | 已接入（见下方说明） |
+| 7 | `PATCH /api/profile/preferences` | 我的页三个开关 | `HttpProfilePreferencesRepository.updatePreferences()` | 已接入 |
+| 8 | `GET /api/notifications` | 四个页面顶栏未读铃铛 | 无 | 后端已实现，客户端未接入 |
+| 9 | `GET /api/vehicles` | 首页「切换车辆」 | 无 | 后端已实现，客户端未接入 |
+| 10 | `GET /api/records` | 「全部记录」等入口 | 无 | 后端已实现，客户端未接入 |
 
 ## 1. `GET /api/energy/overview`
 
@@ -449,13 +454,24 @@ unitPriceLabel? }`。`detail` 是补充数量（`54.2 kWh` / `3 小时`），
 | `ManagementItemKind` | `calibration` / `ocrClassify` / `backup` | 电池容量与 WLTP 标定 / OCR 票据自动归类 / 能耗与账单明细备份 |
 | `RecordType` | `charge` / `parking` / `maintenance` / `toll` | 充电补能 / 停车费 / 保养 / 高速 |
 
-## 接入时要做的事
+## 客户端接入现状
 
-1. `pubspec.yaml` 引入 HTTP 客户端（如 `dio`），在 `lib/core/network/` 做统一封装与错误映射；
-2. `AppConfig` 增加 `apiBaseUrl`（`String.fromEnvironment('API_BASE_URL')`）；
-3. 每个 feature 新增 `http_xxx_repository.dart` 实现同一 Repository 接口，JSON → 现有模型；
-4. `domain/providers.dart` 换实现（4 处，`MockXxxRepository()` → `HttpXxxRepository(client)`）；
-5. 写接口成功后 `invalidate` 相关 provider；
-6. Android `INTERNET` 权限已在 `android/app/src/main/AndroidManifest.xml` 开启；
-   iOS 走非 HTTPS 需在 `Info.plist` 配 ATS 例外；
-7. 需要看网络日志时按 [DEBUG.md](DEBUG.md) 加 `ispectify_dio`。
+1. `pubspec.yaml` 引入 `http`；统一封装在 `lib/core/network/`：
+   `ApiClient`（JSON / multipart、15s 超时、`ApiException` 映射）、
+   `json_decode.dart`（字段类型校验）、`api_providers.dart`（全局 `apiClientProvider`）；
+2. `AppConfig.apiBaseUrl` = `String.fromEnvironment('API_BASE_URL')`，默认
+   `http://114.132.222.155:18080`；
+3. 四个 feature 各新增 `http_xxx_repository.dart` 实现原 Repository 接口，
+   `domain/providers.dart` 已换成 HTTP 实现；
+4. `POST /api/records` 由 AppShell 的「记一笔」调用，成功后 `invalidate`
+   `energyOverviewProvider` / `billsOverviewProvider` / `statsOverviewProvider` /
+   `profileOverviewProvider`；失败展示服务端 `message`；
+5. `PATCH /api/profile/preferences` 由「我的」页三个开关调用（只发改动的那一项，
+   乐观更新 + 失败回滚）；
+6. `POST /api/ocr/receipt`：客户端还没接系统选图器，`lib/features/energy/data/ocr_demo_receipts.dart`
+   内置三张内容不同的 1×1 PNG 模拟选图，服务端 DemoRecognizer 会稳定命中三张示例票据；
+   接入真实 OCR / 选图器后删掉该文件即可；
+7. Android `AndroidManifest.xml` 已开 `INTERNET` 权限与 `usesCleartextTraffic`；
+   iOS `Info.plist` 加了 `NSAppTransportSecurity` 的 `NSAllowsArbitraryLoads`（明文 HTTP 用，
+   改 HTTPS 后应删掉）；
+8. 网络日志 adapter（ispectify）暂未接入，需要时按 [DEBUG.md](DEBUG.md) 添加。

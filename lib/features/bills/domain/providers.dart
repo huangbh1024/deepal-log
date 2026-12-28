@@ -1,12 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_providers.dart';
 import '../data/bill_repository.dart';
-import '../data/mock_bill_repository.dart';
+import '../data/http_bill_repository.dart';
 import 'bill_models.dart';
 
-/// 当前使用本地 Mock。接入真实接口时把这里换成 HttpBillRepository。
+/// 账单数据仓库：走 deepal-log-api（`GET /api/bills/overview`）。
 final billRepositoryProvider = Provider<BillRepository>(
-  (ref) => MockBillRepository(),
+  (ref) => HttpBillRepository(ref.watch(apiClientProvider)),
 );
 
 /// 账单页数据。

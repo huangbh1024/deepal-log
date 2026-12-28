@@ -112,6 +112,33 @@ class ProfilePreferences {
   }
 }
 
+/// 偏好开关的增量更新：null 表示该项不改。
+///
+/// 对应 `PATCH /api/profile/preferences` 的请求体，只带用户改过的那一项。
+class PreferencesPatch {
+  const PreferencesPatch({
+    this.autoValleyRecognition,
+    this.highPriceAlert,
+    this.ocrAutoClassify,
+  });
+
+  final bool? autoValleyRecognition;
+  final bool? highPriceAlert;
+  final bool? ocrAutoClassify;
+
+  bool get isEmpty =>
+      autoValleyRecognition == null &&
+      highPriceAlert == null &&
+      ocrAutoClassify == null;
+
+  Map<String, dynamic> toJson() => {
+    if (autoValleyRecognition != null)
+      'autoValleyRecognition': autoValleyRecognition,
+    if (highPriceAlert != null) 'highPriceAlert': highPriceAlert,
+    if (ocrAutoClassify != null) 'ocrAutoClassify': ocrAutoClassify,
+  };
+}
+
 /// 「车辆标定与数据管理」列表项语义：决定图标 / 配色与右侧是徽标还是箭头。
 enum ManagementItemKind { calibration, ocrClassify, backup }
 

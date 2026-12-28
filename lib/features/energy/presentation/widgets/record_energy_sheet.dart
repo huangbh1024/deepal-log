@@ -1,11 +1,15 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_tokens.dart';
 import '../../../../core/format/formatters.dart';
+import '../../data/ocr_demo_receipts.dart';
 import '../../domain/record_energy_models.dart';
+import '../../domain/providers.dart';
 import '../../domain/record_energy_presenter.dart';
 
 /// 弹出「记一笔能耗 / 账单」底部面板；保存成功时返回输入结果。
@@ -24,14 +28,14 @@ Future<RecordEnergyDraft?> showRecordEnergySheet(BuildContext context) {
 /// 记一笔能耗 / 账单弹窗：类型分段选择 + OCR 识别区 + 表单 + 主操作。
 ///
 /// 版式对齐 Stitch 设计稿「记能耗弹窗（含 OCR 识别）」。
-class RecordEnergySheet extends StatefulWidget {
+class RecordEnergySheet extends ConsumerStatefulWidget {
   const RecordEnergySheet({super.key});
 
   @override
-  State<RecordEnergySheet> createState() => _RecordEnergySheetState();
+  ConsumerState<RecordEnergySheet> createState() => _RecordEnergySheetState();
 }
 
-class _RecordEnergySheetState extends State<RecordEnergySheet> {
+class _RecordEnergySheetState extends ConsumerState<RecordEnergySheet> {
   final _stationController = TextEditingController();
   final _kwhController = TextEditingController();
   final _costController = TextEditingController();
@@ -39,15 +43,17 @@ class _RecordEnergySheetState extends State<RecordEnergySheet> {
   final _odometerController = TextEditingController(text: '18480');
 
   RecordType _type = RecordType.charge;
-  int _sampleIndex = 0;
-  String? _error;
+  OcrReceiptSample _sample = OcrReceiptSample.samples.first;
 
-  OcrReceiptSample get _sample => OcrReceiptSample.samples[_sampleIndex];
+  /// 当前上传的内置示例票据下标；对应服务端三张示例票据的顺序。
+  int _receiptIndex = 0;
+  bool _recognizing = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _applySample(0);
+    _applySample(_sample);
   }
 
   @override
@@ -60,23 +66,53 @@ class _RecordEnergySheetState extends State<RecordEnergySheet> {
     super.dispose();
   }
 
-  /// 把示例票据的识别结果写回表单。
-  void _applySample(int index) {
-    final sample = OcrReceiptSample.samples[index];
-    _sampleIndex = index;
+  /// 把识别结果写回表单。
+  void _applySample(OcrReceiptSample sample) {
     _stationController.text = sample.station;
     _kwhController.text = sample.kwhText;
     _costController.text = sample.costText;
     _unitPriceController.text = sample.unitPriceText;
   }
 
-  void _cycleSample() {
+  /// 「选图识别」/「换一张测试」：把内置示例票据图片发给 `POST /api/ocr/receipt`，
+  /// 用服务端返回的识别结果回填表单。
+  Future<void> _recognize({required bool next}) async {
+    if (_recognizing) {
+      return;
+    }
+    final index = next
+        ? nextOcrSampleIndex(_receiptIndex, ocrDemoReceipts.length)
+        : _receiptIndex;
+    final receipt = ocrDemoReceipts[index];
     setState(() {
+      _receiptIndex = index;
+      _recognizing = true;
       _error = null;
-      _applySample(
-        nextOcrSampleIndex(_sampleIndex, OcrReceiptSample.samples.length),
-      );
     });
+    try {
+      final sample = await ref
+          .read(recordRepositoryProvider)
+          .recognizeReceipt(
+            bytes: base64Decode(receipt.base64Png),
+            filename: receipt.filename,
+          );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _recognizing = false;
+        _sample = sample;
+        _applySample(sample);
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _recognizing = false;
+        _error = '识别失败：$error';
+      });
+    }
   }
 
   void _save() {
@@ -91,12 +127,20 @@ class _RecordEnergySheetState extends State<RecordEnergySheet> {
       setState(() => _error = error);
       return;
     }
+    final unitPriceCents = parseYuanToCents(_unitPriceController.text);
+    final odometerKm = int.tryParse(_odometerController.text.trim());
     Navigator.of(context).pop(
       RecordEnergyDraft(
         type: _type,
         station: _stationController.text.trim(),
-        kwh: kwh ?? 0,
+        // 服务端要求非充电类型的 kwh 必须为 0，这里统一归零。
+        kwh: _type == RecordType.charge ? (kwh ?? 0) : 0,
         costCents: costCents!,
+        unitPriceCentsPerKwh:
+            _type == RecordType.charge && (unitPriceCents ?? 0) > 0
+            ? unitPriceCents
+            : null,
+        odometerKm: (odometerKm ?? 0) > 0 ? odometerKm : null,
       ),
     );
   }
@@ -135,8 +179,9 @@ class _RecordEnergySheetState extends State<RecordEnergySheet> {
               SizedBox(height: tokens.spaceMd),
               _OcrSection(
                 sample: _sample,
-                onScan: _cycleSample,
-                onCycleSample: _cycleSample,
+                recognizing: _recognizing,
+                onScan: () => _recognize(next: false),
+                onCycleSample: () => _recognize(next: true),
               ),
               SizedBox(height: tokens.spaceMd),
               _SheetFields(
@@ -315,11 +360,13 @@ class _RecordTypeTab extends StatelessWidget {
 class _OcrSection extends StatelessWidget {
   const _OcrSection({
     required this.sample,
+    required this.recognizing,
     required this.onScan,
     required this.onCycleSample,
   });
 
   final OcrReceiptSample sample;
+  final bool recognizing;
   final VoidCallback onScan;
   final VoidCallback onCycleSample;
 
@@ -390,11 +437,17 @@ class _OcrSection extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: tokens.spaceSm),
-                _OcrScanButton(onTap: onScan),
+                _OcrScanButton(
+                  recognizing: recognizing,
+                  onTap: recognizing ? null : onScan,
+                ),
               ],
             ),
             SizedBox(height: tokens.spaceSm),
-            _OcrResultCard(sample: sample, onCycleSample: onCycleSample),
+            _OcrResultCard(
+              sample: sample,
+              onCycleSample: recognizing ? null : onCycleSample,
+            ),
           ],
         ),
       ),
@@ -403,9 +456,10 @@ class _OcrSection extends StatelessWidget {
 }
 
 class _OcrScanButton extends StatelessWidget {
-  const _OcrScanButton({required this.onTap});
+  const _OcrScanButton({required this.recognizing, required this.onTap});
 
-  final VoidCallback onTap;
+  final bool recognizing;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -418,7 +472,7 @@ class _OcrScanButton extends StatelessWidget {
       label: '选图识别',
       child: Material(
         key: const ValueKey('ocr-scan-button'),
-        color: palette.primary,
+        color: palette.primary.withValues(alpha: recognizing ? 0.6 : 1),
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -439,7 +493,7 @@ class _OcrScanButton extends StatelessWidget {
                 ),
                 SizedBox(width: tokens.spaceXs),
                 Text(
-                  '选图识别',
+                  recognizing ? '识别中…' : '选图识别',
                   style: textTheme.labelMedium?.copyWith(
                     color: palette.onPrimary,
                   ),
@@ -457,7 +511,7 @@ class _OcrResultCard extends StatelessWidget {
   const _OcrResultCard({required this.sample, required this.onCycleSample});
 
   final OcrReceiptSample sample;
-  final VoidCallback onCycleSample;
+  final VoidCallback? onCycleSample;
 
   @override
   Widget build(BuildContext context) {
@@ -544,7 +598,7 @@ class _OcrResultCard extends StatelessWidget {
 class _CycleSampleButton extends StatelessWidget {
   const _CycleSampleButton({required this.onTap});
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

@@ -1,12 +1,21 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_providers.dart';
 import '../data/energy_repository.dart';
-import '../data/mock_energy_repository.dart';
+import '../data/http_energy_repository.dart';
+import '../data/http_record_repository.dart';
+import '../data/record_repository.dart';
 import 'energy_models.dart';
 
-/// 当前使用本地 Mock。接入真实接口时把这里换成 HttpEnergyRepository。
+/// 智行能耗总览数据仓库：走 deepal-log-api（`GET /api/energy/overview`）。
 final energyRepositoryProvider = Provider<EnergyRepository>(
-  (ref) => MockEnergyRepository(),
+  (ref) => HttpEnergyRepository(ref.watch(apiClientProvider)),
+);
+
+/// 「记一笔」写入仓库：保存流水（`POST /api/records`）与 OCR 识别
+/// （`POST /api/ocr/receipt`）。
+final recordRepositoryProvider = Provider<RecordRepository>(
+  (ref) => HttpRecordRepository(ref.watch(apiClientProvider)),
 );
 
 /// 智行能耗总览数据。

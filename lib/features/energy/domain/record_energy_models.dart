@@ -21,6 +21,8 @@ class RecordEnergyDraft {
     required this.station,
     required this.kwh,
     required this.costCents,
+    this.unitPriceCentsPerKwh,
+    this.odometerKm,
   });
 
   final RecordType type;
@@ -29,6 +31,12 @@ class RecordEnergyDraft {
   /// 充电量；非充电类型为 0。
   final double kwh;
   final int costCents;
+
+  /// 单价，单位：分 / 度；未填写时为 null。
+  final int? unitPriceCentsPerKwh;
+
+  /// 当前总里程，单位：km；未填写时为 null。
+  final int? odometerKm;
 }
 
 /// OCR 识别结果示例：接入真实 OCR 服务前用的演示票据。
