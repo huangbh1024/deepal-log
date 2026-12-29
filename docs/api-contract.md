@@ -421,9 +421,18 @@ unitPriceLabel? }`。`detail` 是补充数量（`54.2 kWh` / `3 小时`），
 ## 9. 小组件数据源（附加接口）
 
 车况的真实来源从「deepal-lsp 模块 / 服务端 VDP 轮询」换成了
-**App 内用系统 `AppWidgetHost` 读深蓝官方桌面小组件**（思路同 pocket-car-control 的 brand pack）。
+**App 内自己用系统 `AppWidgetHost` 绑定并读深蓝官方小组件**（思路同 pocket-car-control 的 brand pack）。
 服务端下发「适配包」：一份 JSON 说明去哪个官方 App 的哪个小组件、按哪些 View id 读哪些字段。
 官方 App 改版时只要服务端更新适配包，客户端不用发版。
+
+绑定细节（`android/app/src/main/kotlin/com/deepal/log/WidgetHostBridge.kt`）：
+
+- 不需要在桌面添加小组件。普通 App 没有 `BIND_APPWIDGET`，首次 `bindAppWidgetIdIfAllowed` 返回 false 时
+  用 `ACTION_APPWIDGET_BIND` 拉起系统授权页，用户点「允许」后系统按包记住授权，之后绑定不再弹窗。
+- manifest 要声明 `android.permission.BIND_APPWIDGET`（`tools:ignore="ProtectedPermissions"`）和
+  `<queries><package android:name="deepal.com.cn.app"/></queries>`（Android 11+ 包可见性，否则枚举不到小组件）。
+- `host.createView(...)` 之后必须再 `host.startListening()`，系统才会把当前 RemoteViews 投递到宿主 View 上；
+  只调 `createView` 的话快照永远是空的。
 
 | 接口 | 说明 |
 | --- | --- |
