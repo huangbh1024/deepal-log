@@ -7,6 +7,9 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Process
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -16,7 +19,12 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * AppWidgetHost 桥：绑定深蓝官方桌面小组件，并把它的 View 树拍平成节点列表。
+ * AppWidgetHost 桥：由本 App 自己绑定深蓝官方小组件（不需要把小组件加到桌面），
+ * 再把它的 View 树拍平成节点列表。
+ *
+ * 和 pocket-car-control 的 brand pack 一样：普通 App 拿不到 BIND_APPWIDGET，首次绑定
+ * 要经系统授权页 `ACTION_APPWIDGET_BIND` 点一次「允许」，之后系统按包记住授权，
+ * `AppWidgetHost` 就能自己挂一个 `AppWidgetHostView` 收官方 App 推的 RemoteViews。
  *
  * 原生侧只负责「拿到 View、读文本/进度、点一下刷新控件」；
  * 「哪个 View id 是电量、哪个是续航」由 Dart 按服务端下发的适配包解释。
@@ -34,6 +42,7 @@ class WidgetHostBridge(private val activity: Activity) : MethodChannel.MethodCal
     private var pendingBind: PendingBind? = null
 
     init {
+        // AppWidgetHost 要先 startListening 才能 createView。
         host.startListening()
     }
 
@@ -68,14 +77,7 @@ class WidgetHostBridge(private val activity: Activity) : MethodChannel.MethodCal
             pending.result.error("bind_denied", "没有获得绑定小组件的授权", null)
             return true
         }
-        val info = manager.getAppWidgetInfo(pending.widgetId)
-        if (info == null) {
-            host.deleteAppWidgetId(pending.widgetId)
-            pending.result.error("bind_failed", "系统没有完成小组件绑定", null)
-            return true
-        }
-        host.startListening()
-        pending.result.success(boundInfo(pending.widgetId, info))
+        finishBind(pending.widgetId, pending.result)
         return true
     }
 
@@ -91,17 +93,30 @@ class WidgetHostBridge(private val activity: Activity) : MethodChannel.MethodCal
             return emptyList()
         }
         val packageManager = activity.packageManager
-        return manager.installedProviders
-            .filter { it.provider.packageName == packageName }
-            .map { info ->
-                mapOf(
-                    "className" to info.provider.className,
-                    "label" to (info.loadLabel(packageManager) ?: ""),
-                    "minWidth" to info.minWidth,
-                    "minHeight" to info.minHeight,
-                )
-            }
+        return installedProviders(packageName).map { info ->
+            mapOf(
+                "className" to info.provider.className,
+                "label" to (info.loadLabel(packageManager) ?: ""),
+                "minWidth" to info.minWidth,
+                "minHeight" to info.minHeight,
+            )
+        }
     }
+
+    /** 指定包名下系统已安装的小组件。Android 11+ 要在 manifest 的 `<queries>` 里声明该包才枚举得到。 */
+    private fun installedProviders(packageName: String): List<AppWidgetProviderInfo> = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            manager.getInstalledProvidersForPackage(packageName, Process.myUserHandle()) ?: emptyList()
+        } else {
+            manager.installedProviders.filter { it.provider.packageName == packageName }
+        }
+    } catch (error: RuntimeException) {
+        emptyList()
+    }
+
+    private fun findProvider(component: ComponentName): AppWidgetProviderInfo? =
+        installedProviders(component.packageName).firstOrNull { it.provider == component }
+            ?: manager.installedProviders.firstOrNull { it.provider == component }
 
     private fun boundWidgets(): List<Map<String, Any?>> {
         val ids = host.appWidgetIds ?: IntArray(0)
@@ -118,27 +133,28 @@ class WidgetHostBridge(private val activity: Activity) : MethodChannel.MethodCal
             result.error("invalid_args", "缺少 packageName / provider", null)
             return
         }
-        val component = ComponentName(packageName, providerClass)
-        val info = manager.installedProviders.firstOrNull { it.provider == component }
-        if (info == null) {
-            result.error(
-                "provider_not_found",
-                "没有找到小组件 $providerClass（深蓝 App 未安装或版本不匹配）",
-                null,
-            )
-            return
-        }
-        boundWidgets().firstOrNull { it["provider"] == providerClass }?.let {
+        boundWidgets().firstOrNull {
+            it["packageName"] == packageName && it["provider"] == providerClass
+        }?.let {
             result.success(it)
             return
         }
 
+        val component = ComponentName(packageName, providerClass)
+        val info = findProvider(component)
         val widgetId = host.allocateAppWidgetId()
         val options = widgetOptions()
         if (manager.bindAppWidgetIdIfAllowed(widgetId, component, options)) {
-            // 首次绑定后系统的 host 记录还是空的，要再登记一次才能收到 update。
-            host.startListening()
-            result.success(boundInfo(widgetId, info))
+            finishBind(widgetId, result)
+            return
+        }
+        if (info == null) {
+            host.deleteAppWidgetId(widgetId)
+            result.error(
+                "provider_not_found",
+                "没有找到小组件 $providerClass（深蓝 App 未安装，或系统不允许本应用枚举它的小组件）",
+                null,
+            )
             return
         }
 
@@ -156,6 +172,23 @@ class WidgetHostBridge(private val activity: Activity) : MethodChannel.MethodCal
             host.deleteAppWidgetId(widgetId)
             result.error("bind_unavailable", "系统不允许绑定小组件：${error.message}", null)
         }
+    }
+
+    /** 绑定完成（免授权或系统授权页点过允许）后：建宿主 View、把当前 RemoteViews 拉下来。 */
+    private fun finishBind(widgetId: Int, result: MethodChannel.Result) {
+        val info = manager.getAppWidgetInfo(widgetId)
+        if (info == null) {
+            host.deleteAppWidgetId(widgetId)
+            result.error("bind_failed", "系统没有完成小组件绑定", null)
+            return
+        }
+        try {
+            manager.updateAppWidgetOptions(widgetId, widgetOptions())
+        } catch (error: RuntimeException) {
+            // provider 正在重启时系统可能拒绝更新 options，绑定本身已经生效，忽略即可。
+        }
+        ensureHostView(widgetId, info)
+        result.success(boundInfo(widgetId, info))
     }
 
     private fun snapshot(widgetId: Int?): Map<String, Any?> {
@@ -193,6 +226,9 @@ class WidgetHostBridge(private val activity: Activity) : MethodChannel.MethodCal
             view.alpha = 0f
         }
         hostViews[widgetId] = view
+        // createView 只是把宿主 View 登记进 AppWidgetHost；系统缓存的 RemoteViews 要等这次
+        // startListening 才会投递到它上面（顺序颠倒的话第一次推送会丢，View 一直是空的）。
+        host.startListening()
         return view
     }
 
@@ -251,16 +287,31 @@ class WidgetHostBridge(private val activity: Activity) : MethodChannel.MethodCal
         "label" to (info.loadLabel(activity.packageManager) ?: ""),
     )
 
-    private fun widgetOptions(): android.os.Bundle = android.os.Bundle().apply {
-        putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)
-        putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140)
-        putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 320)
-        putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140)
+    private fun widgetOptions(): Bundle {
+        val screenWidthDp = activity.resources.configuration.screenWidthDp
+        val width = if (screenWidthDp > 0) {
+            val padding = ((screenWidthDp - 330) / 2).coerceIn(4, 20)
+            (screenWidthDp - 2 * padding).coerceAtLeast(1)
+        } else {
+            DEFAULT_WIDTH_DP
+        }
+        return Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, WIDGET_HEIGHT_DP)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, WIDGET_HEIGHT_DP)
+            putInt(
+                AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,
+                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+            )
+        }
     }
 
     companion object {
         const val CHANNEL = "com.deepal.log/widget_host"
         private const val HOST_ID = 0x7072
         private const val REQUEST_BIND = 0x7073
+        private const val WIDGET_HEIGHT_DP = 140
+        private const val DEFAULT_WIDTH_DP = 320
     }
 }

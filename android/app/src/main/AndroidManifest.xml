@@ -1,6 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- 联网权限：deepal-log-api 为明文 HTTP 接口，Android 需单独申请 INTERNET。 -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 托管读取深蓝官方小组件（AppWidgetHost）：普通 App 由系统绑定授权页在运行时放行，
+         不需要把小组件加到桌面。声明本身不授予权限，只是让系统的授权页能识别这种用法。 -->
+    <uses-permission android:name="android.permission.BIND_APPWIDGET"
+        tools:ignore="ProtectedPermissions" />
     <application
         android:label="深蓝日志"
         android:name="${applicationName}"
@@ -38,6 +43,8 @@
          https://developer.android.com/training/package-visibility and
          https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT. -->
     <queries>
+        <!-- Android 11+ 包可见性：不加这条 AppWidgetManager.installedProviders 看不到深蓝的小组件。 -->
+        <package android:name="deepal.com.cn.app"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

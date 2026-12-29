@@ -397,9 +397,9 @@ class _WidgetSourcePageState extends ConsumerState<WidgetSourcePage> {
     final tokens = context.tokens;
     final textTheme = Theme.of(context).textTheme;
     const steps = [
-      '1. 在手机桌面添加「深蓝汽车」官方小组件（中号车况卡 + 昨日行车报告）。',
+      '1. 直接点「读取并上报」：首次会弹系统授权页，点「允许」后 App 会自己绑定深蓝官方小组件，不用在桌面添加。',
       '2. 先在深蓝 App 里登录，小组件能正常显示车况。',
-      '3. 回到这里点「读取并上报」：App 用系统 AppWidgetHost 读出小组件里的数值。',
+      '3. App 用系统 AppWidgetHost 读出小组件里的数值并上报服务端。',
       '4. 小组件数据不是最新的，就点「刷新小组件」让它自己刷新一次再读。',
     ];
     return AppCard(
