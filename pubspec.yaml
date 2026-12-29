@@ -21,6 +21,8 @@ dependencies:
   intl: ^0.20.3
   # HTTP 客户端：deepal-log-api 的 JSON / multipart 请求，统一封装在 core/network。
   http: ^1.6.0
+  # 应用私有目录：缓存从服务端下载的小组件适配包。
+  path_provider: ^2.1.6
 
   cupertino_icons: ^2.0.0
   # 屏内调试面板（日志 / 网络 / Widget 树 / 存储），仅 debug、profile 构建可用。

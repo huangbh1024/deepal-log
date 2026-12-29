@@ -418,6 +418,34 @@ unitPriceLabel? }`。`detail` 是补充数量（`54.2 kWh` / `3 小时`），
 | 统计 | 谷电占比、柱高归一化与最低电耗高亮、最低电耗徽标、按 `period` 选快照 |
 | 我的 | 预算使用率与进度条、金额 / 里程 / 电价格式化 |
 
+## 9. 小组件数据源（附加接口）
+
+车况的真实来源从「deepal-lsp 模块 / 服务端 VDP 轮询」换成了
+**App 内用系统 `AppWidgetHost` 读深蓝官方桌面小组件**（思路同 pocket-car-control 的 brand pack）。
+服务端下发「适配包」：一份 JSON 说明去哪个官方 App 的哪个小组件、按哪些 View id 读哪些字段。
+官方 App 改版时只要服务端更新适配包，客户端不用发版。
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/widget-packs` | 可下载的适配包摘要：`{ "packs": [{ id, name, version, packageName }] }` |
+| `GET /api/widget-packs/deepal` | 适配包本体（见下） |
+| `POST /api/vehicle/widget-reading` | 上报一条读数（写 `vehicle_widget_readings` + 投影到 `vehicles`） |
+| `GET /api/vehicle/widget-reading` | 最近一条读数（没有则 404） |
+
+适配包字段：
+
+- `schema`（客户端只认 1）/ `id` / `name` / `version` / `packageName`
+- `providers[]`：`role`（`vehicle` 车况主卡 / `dailyReport` 昨日行车）、`provider`（小组件类名）、
+  `fields`（语义字段名 → View id）、`guards`（`blockIfVisible` 出现即未登录 / 无权限；
+  `loadingIfVisible` 出现即刷新中）、`refresh`（刷新时可点击的 View id，按顺序取第一个可见的）
+
+上报请求体：
+`{ "batteryPercent": 76, "rangeKm": 343, "statusText": "站岗中", "yesterdayKm": 5.6, "yesterdayKwhPer100Km": 14.8, "capturedAt": "2026-12-29T14:16:00Z" }`
+（`yesterday*` 可空；`capturedAt` 由小组件的 `HH:mm` 补成完整时间）
+
+小组件能提供的字段只有：电量、续航、更新时间（`tvWidgetTime`）、状态文案（`tvMainInfo`）与昨日三项
+（里程 / 电耗 / 油耗）。胎压、保养、总里程、位置在小组件里没有。
+
 ## 待确认 / 风险
 
 1. **中文文案当数据下发**：`occurredLabel`（`今天 17:30`）、`groups[].title`
@@ -475,3 +503,6 @@ unitPriceLabel? }`。`detail` 是补充数量（`54.2 kWh` / `3 小时`），
    iOS `Info.plist` 加了 `NSAppTransportSecurity` 的 `NSAllowsArbitraryLoads`（明文 HTTP 用，
    改 HTTPS 后应删掉）；
 8. 网络日志 adapter（ispectify）暂未接入，需要时按 [DEBUG.md](DEBUG.md) 添加。
+9. 小组件数据源：`lib/features/widget_reading/`（`WidgetPack` / `WidgetSnapshot` 解析、`WidgetIntake` 编排、
+   `WidgetHost` 方法通道桥）+ `android/app/src/main/kotlin/com/deepal/log/WidgetHostBridge.kt`（AppWidgetHost）。
+   入口在「我的」页「车况数据源」：下载适配包（本地缓存）→ 绑定小组件 → 读取并上报 → `invalidate` 首页总览。
