@@ -11,6 +11,7 @@ import '../../../core/widgets/section_error.dart';
 import '../domain/profile_models.dart';
 import '../domain/profile_presenter.dart';
 import '../domain/providers.dart';
+import '../../widget_reading/presentation/widget_source_entry.dart';
 import 'widgets/app_identity_card.dart';
 import 'widgets/budget_rate_card.dart';
 import 'widgets/owner_vehicle_card.dart';
@@ -208,6 +209,8 @@ class _ProfileBody extends StatelessWidget {
               ocrAutoClassify: preferences.ocrAutoClassify,
               onTapItem: onTapItem,
             ),
+            SizedBox(height: tokens.spaceSection),
+            const WidgetSourceEntryCard(),
             SizedBox(height: tokens.spaceSection),
             AppIdentityCard(identity: data.appIdentity),
           ],
