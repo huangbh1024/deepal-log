@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/config/app_config.dart';
 import '../core/debug/debug_panel.dart';
+import '../features/auth/domain/providers.dart';
+import '../features/auth/presentation/login_page.dart';
 import 'app_shell.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_mode_provider.dart';
@@ -34,7 +36,18 @@ class App extends ConsumerWidget {
       navigatorObservers: debugNavigatorObservers(),
       builder: (context, child) =>
           wrapWithDebugPanel(child: child ?? const SizedBox.shrink()),
-      home: const AppShell(),
+      home: const _AuthGate(),
     );
+  }
+}
+
+/// 会话门：未登录停留在登录页，登录成功后进入主壳（总览首页）。
+class _AuthGate extends ConsumerWidget {
+  const _AuthGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authSessionProvider);
+    return session == null ? const LoginPage() : const AppShell();
   }
 }

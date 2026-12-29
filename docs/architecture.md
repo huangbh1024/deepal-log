@@ -50,6 +50,18 @@ Widget (presentation)
 
 接口清单、字段与单位约定见 [api-contract.md](api-contract.md)。
 
+## 登录与会话
+
+`features/auth/` 是登录页（验证码 / 密码登录 + 快捷登录）：
+
+- `domain/auth_presenter.dart`：手机号分组 / 脱敏与三项表单校验的纯函数；
+- `data/auth_repository.dart`：登录仓库接口，当前只有 `MockAuthRepository`
+  （后端鉴权接口未定稿，见 [api-contract.md](api-contract.md)）；
+- `domain/providers.dart`：`authSessionProvider` 保存当前会话，`null` 表示未登录；
+- `app.dart` 的 `_AuthGate` 监听会话：未登录显示 `LoginPage`，登录成功后切到
+  `AppShell`（总览首页）。接真实鉴权时替换 `authRepositoryProvider` 的实现即可，
+  页面不用改。
+
 ## 示例 feature
 
 `features/sample/` 演示了完整链路：
