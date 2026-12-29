@@ -19,10 +19,13 @@ import 'package:deepal_log/features/stats/data/stats_repository.dart';
 import 'package:deepal_log/features/stats/domain/providers.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
+import 'auth_session.dart';
+
 /// 页面测试的默认依赖：四份总览走零延迟 Mock，写入走内存假实现。
 ///
 /// App 的 IndexedStack 会同时构建四个 Tab，所以每个页面测试都得覆盖全部仓库，
 /// 否则未覆盖的那几个会真的去请求 deepal-log-api。
+/// 默认已登录（直接进主壳）；登录页测试传 `signedIn: false` 从登录页开始。
 List<Override> appOverrides({
   EnergyRepository? energy,
   BillRepository? bill,
@@ -30,7 +33,9 @@ List<Override> appOverrides({
   ProfileRepository? profile,
   RecordRepository? record,
   ProfilePreferencesRepository? preferences,
+  bool signedIn = true,
 }) => [
+  if (signedIn) signedInAuthOverride(),
   energyRepositoryProvider.overrideWithValue(
     energy ?? MockEnergyRepository(delay: Duration.zero),
   ),

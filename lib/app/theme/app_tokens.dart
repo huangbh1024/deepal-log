@@ -19,6 +19,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.radiusLarge,
     required this.radiusMedium,
     required this.radiusSmall,
+    required this.radiusTiny,
     required this.radiusPill,
     required this.bottomContentInset,
     required this.cardShadow,
@@ -39,6 +40,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final double radiusLarge;
   final double radiusMedium;
   final double radiusSmall;
+
+  /// 复选框等小部件的圆角（设计稿 `rounded-sm`）。
+  final double radiusTiny;
   final double radiusPill;
 
   /// 列表底部留白，避免内容被悬浮底栏与中央按钮遮挡。
@@ -59,6 +63,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     radiusLarge: 16,
     radiusMedium: 14,
     radiusSmall: 10,
+    radiusTiny: 6,
     radiusPill: 999,
     bottomContentInset: 104,
     cardShadow: [
@@ -93,6 +98,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     radiusLarge: 16,
     radiusMedium: 14,
     radiusSmall: 10,
+    radiusTiny: 6,
     radiusPill: 999,
     bottomContentInset: 104,
     cardShadow: [
@@ -145,6 +151,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       radiusLarge: _lerpDouble(radiusLarge, other.radiusLarge, t),
       radiusMedium: _lerpDouble(radiusMedium, other.radiusMedium, t),
       radiusSmall: _lerpDouble(radiusSmall, other.radiusSmall, t),
+      radiusTiny: _lerpDouble(radiusTiny, other.radiusTiny, t),
       radiusPill: _lerpDouble(radiusPill, other.radiusPill, t),
       bottomContentInset: _lerpDouble(
         bottomContentInset,
