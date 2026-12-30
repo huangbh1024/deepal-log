@@ -4,6 +4,7 @@ import '../../../core/network/api_providers.dart';
 import '../data/widget_host.dart';
 import '../data/widget_pack_cache.dart';
 import '../data/widget_pack_repository.dart';
+import '../data/widget_reading_refresher.dart';
 import '../data/widget_reading_repository.dart';
 
 /// 小组件适配包仓库（列表 / 下载）。
@@ -23,3 +24,12 @@ final widgetReadingRepositoryProvider = Provider<WidgetReadingRepository>(
 
 /// 原生 `AppWidgetHost` 桥。
 final widgetHostProvider = Provider<WidgetHost>((ref) => WidgetHost());
+
+/// 首页下拉时同步已配置官方小组件的读数。
+final widgetReadingRefresherProvider = Provider<WidgetReadingRefresher>(
+  (ref) => WidgetReadingRefresher(
+    cache: ref.watch(widgetPackCacheProvider),
+    host: ref.watch(widgetHostProvider),
+    readings: ref.watch(widgetReadingRepositoryProvider),
+  ),
+);

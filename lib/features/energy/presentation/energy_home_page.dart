@@ -8,6 +8,7 @@ import '../../../app/theme/app_tokens.dart';
 import '../../../core/widgets/app_page_background.dart';
 import '../../../core/widgets/app_top_header.dart';
 import '../../../core/widgets/section_error.dart';
+import '../../widget_reading/domain/providers.dart';
 import '../domain/energy_models.dart';
 import '../domain/providers.dart';
 import 'widgets/expense_breakdown_card.dart';
@@ -33,11 +34,24 @@ class _EnergyHomePageState extends ConsumerState<EnergyHomePage> {
   final _trendKey = GlobalKey();
 
   Future<void> _refresh() async {
+    // 官方小组件的读数会投影到服务端车辆信息，必须先读完并上报，再拉总览；
+    // 否则总览拿到的仍是刷新前的旧车况。
+    var widgetNotice = '';
+    try {
+      final result = await ref.read(widgetReadingRefresherProvider).refresh();
+      widgetNotice = result.message;
+    } catch (error) {
+      widgetNotice = '刷新小组件失败：$error';
+    }
+
     ref.invalidate(energyOverviewProvider);
     try {
       await ref.read(energyOverviewProvider.future);
     } catch (error) {
       debugPrint('刷新能耗数据失败：$error');
+    }
+    if (widgetNotice.isNotEmpty && mounted) {
+      _showMessage(widgetNotice);
     }
   }
 

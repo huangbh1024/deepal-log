@@ -4,7 +4,11 @@ import 'package:deepal_log/features/energy/data/energy_repository.dart';
 import 'package:deepal_log/features/energy/data/mock_energy_repository.dart';
 import 'package:deepal_log/features/energy/domain/energy_models.dart';
 import 'package:deepal_log/features/energy/domain/record_energy_models.dart';
+import 'package:deepal_log/features/energy/presentation/energy_home_page.dart';
+import 'package:deepal_log/features/widget_reading/data/widget_reading_refresher.dart';
+import 'package:deepal_log/features/widget_reading/domain/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +18,69 @@ class _FailingEnergyRepository implements EnergyRepository {
   @override
   Future<EnergyOverview> fetchOverview() async {
     throw StateError('离线');
+  }
+}
+
+/// 返回带可替换电量 / 续航的总览，并记录每次请求。
+class _WidgetDrivenEnergyRepository implements EnergyRepository {
+  _WidgetDrivenEnergyRepository(this.events);
+
+  final List<String> events;
+  final _mock = MockEnergyRepository(delay: Duration.zero);
+  int calls = 0;
+  int? batteryPercent;
+  int? rangeKm;
+
+  @override
+  Future<EnergyOverview> fetchOverview() async {
+    calls++;
+    events.add('overview-fetch');
+    final base = await _mock.fetchOverview();
+    final vehicle = base.vehicle;
+    return EnergyOverview(
+      vehicle: VehicleStatus(
+        name: vehicle.name,
+        powertrain: vehicle.powertrain,
+        online: vehicle.online,
+        rangeKm: rangeKm ?? vehicle.rangeKm,
+        batteryPercent: batteryPercent ?? vehicle.batteryPercent,
+        updatedAt: vehicle.updatedAt,
+        modeLabel: vehicle.modeLabel,
+        location: vehicle.location,
+        maintenanceDaysLeft: vehicle.maintenanceDaysLeft,
+        maintenanceKmLeft: vehicle.maintenanceKmLeft,
+        unreadNotifications: vehicle.unreadNotifications,
+      ),
+      cost: base.cost,
+      quickMetrics: base.quickMetrics,
+      trendPeriods: base.trendPeriods,
+      expenses: base.expenses,
+      recentRecords: base.recentRecords,
+    );
+  }
+}
+
+/// 替身只验证首页编排：何时同步小组件、何时重拉总览。真实读取见
+/// widget_reading_refresher_test.dart。
+class _FakeWidgetRefresher implements WidgetReadingRefresher {
+  _FakeWidgetRefresher({
+    required this.events,
+    this.result = const WidgetReadingRefreshResult(
+      WidgetReadingRefreshStatus.refreshed,
+    ),
+    this.onRefresh,
+  });
+
+  final List<String> events;
+  final WidgetReadingRefreshResult result;
+  final VoidCallback? onRefresh;
+
+  @override
+  Future<WidgetReadingRefreshResult> refresh() async {
+    events.add('widget-start');
+    onRefresh?.call();
+    events.add('widget-done');
+    return result;
   }
 }
 
@@ -30,20 +97,33 @@ Future<FakeRecordRepository> _pumpApp(
   WidgetTester tester, {
   EnergyRepository? repository,
   FakeRecordRepository? record,
+  List<Override> extraOverrides = const [],
 }) async {
   _usePhoneViewport(tester);
   final recorder = record ?? FakeRecordRepository();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: appOverrides(
-        energy: repository ?? MockEnergyRepository(delay: Duration.zero),
-        record: recorder,
-      ),
+      overrides: [
+        ...appOverrides(
+          energy: repository ?? MockEnergyRepository(delay: Duration.zero),
+          record: recorder,
+        ),
+        ...extraOverrides,
+      ],
       child: const App(),
     ),
   );
   await tester.pumpAndSettle();
   return recorder;
+}
+
+Future<void> _pullToRefresh(WidgetTester tester) async {
+  final scrollView = find.descendant(
+    of: find.byType(EnergyHomePage),
+    matching: find.byType(SingleChildScrollView),
+  );
+  await tester.drag(scrollView, const Offset(0, 400));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -317,5 +397,70 @@ void main() {
 
     expect(find.textContaining('能耗数据加载失败'), findsOneWidget);
     expect(find.text('重试'), findsOneWidget);
+  });
+
+  testWidgets('下拉刷新先同步小组件并上报，再重拉首页总览', (tester) async {
+    final events = <String>[];
+    final repository = _WidgetDrivenEnergyRepository(events);
+    final refresher = _FakeWidgetRefresher(
+      events: events,
+      onRefresh: () {
+        repository
+          ..batteryPercent = 76
+          ..rangeKm = 343;
+      },
+    );
+
+    await _pumpApp(
+      tester,
+      repository: repository,
+      extraOverrides: [
+        widgetReadingRefresherProvider.overrideWithValue(refresher),
+      ],
+    );
+    expect(find.text('82%'), findsOneWidget);
+
+    await _pullToRefresh(tester);
+
+    expect(repository.calls, 2);
+    expect(events, [
+      'overview-fetch',
+      'widget-start',
+      'widget-done',
+      'overview-fetch',
+    ]);
+    expect(find.text('76%'), findsOneWidget);
+    expect(find.text('343 km'), findsOneWidget);
+  });
+
+  testWidgets('小组件未更新时仍重拉首页，并提示原因', (tester) async {
+    final events = <String>[];
+    final repository = _WidgetDrivenEnergyRepository(events);
+    final refresher = _FakeWidgetRefresher(
+      events: events,
+      result: const WidgetReadingRefreshResult(
+        WidgetReadingRefreshStatus.stale,
+        message: '小组件正在刷新，请稍后再读',
+      ),
+    );
+
+    await _pumpApp(
+      tester,
+      repository: repository,
+      extraOverrides: [
+        widgetReadingRefresherProvider.overrideWithValue(refresher),
+      ],
+    );
+
+    await _pullToRefresh(tester);
+
+    expect(repository.calls, 2);
+    expect(events, [
+      'overview-fetch',
+      'widget-start',
+      'widget-done',
+      'overview-fetch',
+    ]);
+    expect(find.text('小组件正在刷新，请稍后再读'), findsOneWidget);
   });
 }
