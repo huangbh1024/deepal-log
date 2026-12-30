@@ -515,3 +515,5 @@ unitPriceLabel? }`。`detail` 是补充数量（`54.2 kWh` / `3 小时`），
 9. 小组件数据源：`lib/features/widget_reading/`（`WidgetPack` / `WidgetSnapshot` 解析、`WidgetIntake` 编排、
    `WidgetHost` 方法通道桥）+ `android/app/src/main/kotlin/com/deepal/log/WidgetHostBridge.kt`（AppWidgetHost）。
    入口在「我的」页「车况数据源」：下载适配包（本地缓存）→ 绑定小组件 → 读取并上报 → `invalidate` 首页总览。
+   首页下拉刷新会通过 `WidgetReadingRefresher` 同步一次：仅在 Android、已下载适配包且所需小组件均已绑定时，
+   才点击小组件刷新并上报；随后重新拉取总览。未配置时静默跳过，读取失败也不阻塞首页刷新。
